@@ -151,6 +151,7 @@
       cursor: grab; touch-action: none; appearance: none; user-select: none;
     }
     .piece:hover, .piece.selected { outline: 2px solid #985062; z-index: 3; }
+    .roll.contour .piece:not(.selected):not(:focus-visible) { outline: none; }
     .piece:focus-visible { outline: 2px solid #926018; outline-offset: 2px; z-index: 3; }
     .piece.dragging { cursor: grabbing; z-index: 4; }
     .piece-frame { display: block; position: absolute; inset: 0 auto auto 0; transform-origin: top left; overflow: hidden; pointer-events: none; }
@@ -176,6 +177,10 @@
     .notice.warn { color: #783d10; }
     .notice.ok { color: var(--forest); }
     #download { flex: 0 0 auto; }
+    .comparison {
+      margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line);
+      background: #f3f5ef; color: var(--forest); font-size: .85rem; font-weight: 590;
+    }
     .file-caption { padding: 0 14px 11px; color: var(--quiet); font-size: .8rem; }
     noscript { display: block; padding: 1rem; color: var(--warn); }
     @media (max-width: 965px) {
@@ -231,6 +236,13 @@
               <label class="field">Entre artes (mm)<input id="gap" inputmode="decimal" value="3" autocomplete="off"></label>
               <label class="field">Margem (mm)<input id="margin" inputmode="decimal" value="3" autocomplete="off"></label>
             </div>
+            <label class="field full">Modo de encaixe
+              <select id="nestMode">
+                <option value="auto">Automático (compara os modos)</option>
+                <option value="contour">Por contorno da arte</option>
+                <option value="boxes">Por retângulos</option>
+              </select>
+            </label>
             <label class="field full">Comprimento do PNG
               <select id="lengthMode">
                 <option value="used">Só a área usada</option>
@@ -276,9 +288,10 @@
         <dl class="stats">
           <div class="stat"><dt>Metragem usada</dt><dd id="used">—</dd></div>
           <div class="stat"><dt>Cópias no rolo</dt><dd id="copies">—</dd></div>
-          <div class="stat"><dt>Ocupação por área</dt><dd id="yield">—</dd></div>
+          <div class="stat"><dt>Área impressa</dt><dd id="yield" title="Estimativa da área visível das artes em relação à área do PNG">—</dd></div>
           <div class="stat"><dt>Custo estimado</dt><dd id="estimate">—</dd></div>
         </dl>
+        <p id="comparison" class="comparison" hidden></p>
         <div class="stage-tools">
           <p id="stageHint">Selecione ou arraste uma estampa para ajustar.</p>
           <div class="view-tools">
@@ -324,7 +337,7 @@
   <script>
 'use strict';
 
-/* As coordenadas do editor usam décimos de milímetro. Só a saída é convertida para pixels. */
+/* O editor e o encaixe retangular trabalham em décimos de milímetro. */
 const DPI = 300;
 const UNITS_PER_CM = 100;
 const UNITS_PER_INCH = 254;
@@ -338,15 +351,15 @@ const inputFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 2, us
 const currencyFormat = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 const ids = [
   'filmFields', 'artFields', 'filmWidth', 'filmLength', 'gap', 'margin',
-  'lengthMode', 'billing', 'priceLabel', 'price', 'files', 'pick', 'assetList',
-  'assetCount', 'demo', 'fill', 'pack', 'used', 'copies', 'yield', 'estimate',
+  'lengthMode', 'nestMode', 'billing', 'priceLabel', 'price', 'files', 'pick', 'assetList',
+  'assetCount', 'demo', 'fill', 'pack', 'used', 'copies', 'yield', 'estimate', 'comparison',
   'stage', 'assembly', 'emptyStage', 'emptyTitle', 'emptyText', 'rulerX',
   'rulerY', 'roll', 'background', 'zoom', 'pieceFields', 'pieceControls',
   'selection', 'pieceX', 'pieceY', 'rotatePiece', 'notice', 'download', 'fileCaption'
 ];
 const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
 const presetButtons = Array.from(document.querySelectorAll('[data-width]'));
-const state = {arts: [], plan: null, selection: null, busy: false, scale: 1, drag: null, nextId: 1};
+const state = {arts: [], plan: null, selection: null, busy: false, scale: 1, drag: null, manualBoard: null, nextId: 1};
 const pieceNodes = new Map();
 let cutLine = null;
 
@@ -419,6 +432,7 @@ function markChanged() {
     state.plan = null;
     state.selection = null;
     state.drag = null;
+    state.manualBoard = null;
     renderPreview();
     updateStats();
     notify('Configuração alterada. Monte o rolo novamente.');
@@ -460,6 +474,7 @@ function inspectImage(image) {
   let right = -1;
   let bottom = -1;
   let transparent = false;
+  let visiblePixels = 0;
 
   try {
     for (let tileY = 0; tileY < height; tileY += tileHeight) {
@@ -475,6 +490,7 @@ function inspectImage(image) {
             const alpha = data[row + 4 * x + 3];
             if (alpha < 255) transparent = true;
             if (alpha === 0) continue;
+            visiblePixels += 1;
             if (tileX + x < left) left = tileX + x;
             if (tileX + x > right) right = tileX + x;
             if (tileY + y < top) top = tileY + y;
@@ -488,7 +504,7 @@ function inspectImage(image) {
     canvas.height = 1;
   }
   if (right < 0) throw new Error('a imagem é totalmente transparente');
-  return {x: left, y: top, w: right - left + 1, h: bottom - top + 1, transparent};
+  return {x: left, y: top, w: right - left + 1, h: bottom - top + 1, transparent, visiblePixels};
 }
 
 function artCrop(art) {
@@ -700,8 +716,8 @@ const strategies = [
 ];
 
 function bestPlacement(free, item, gap, bottom, strategy) {
-  const orientations = [{w: item.w, h: item.h, rotated: false}];
-  if (item.autoRotate && item.w !== item.h) orientations.push({w: item.h, h: item.w, rotated: true});
+  const orientations = [{w: item.w, h: item.h, rotation: 0}];
+  if (item.autoRotate && item.w !== item.h) orientations.push({w: item.h, h: item.w, rotation: 1});
   let best = null;
   for (const rect of free) {
     for (const option of orientations) {
@@ -729,18 +745,16 @@ function tryPacking(film, items, strategy) {
       missingCounts.set(name, (missingCounts.get(name) || 0) + 1);
       continue;
     }
-    const {x, y, w, h, rotated} = best;
-    pieces.push({x, y, w, h, rotated, id: item.id, index: item.index, spec: item.spec});
+    const {x, y, w, h, rotation} = best;
+    pieces.push({x, y, w, h, rotation, id: item.id, index: item.index, spec: item.spec});
     bottom = Math.max(bottom, y + h);
     free = splitFreeRectangles(free, {x, y, w: w + gap, h: h + gap});
   }
-  return {film, pieces, missing: Array.from(missingCounts), bottom, total: items.length};
+  return {film, mode: 'boxes', pieces, missing: Array.from(missingCounts), bottom, total: items.length};
 }
 
 function packRoll(film, specs) {
-  const items = specs.flatMap(spec => Array.from({length: spec.count}, (_, index) => ({
-    id: spec.art.id + '-' + index, index, spec
-  })));
+  const items = expandCopies(specs);
   let best = null;
   for (const strategy of strategies) {
     const result = tryPacking(film, items, strategy);
@@ -750,12 +764,342 @@ function packRoll(film, specs) {
   return best.result;
 }
 
-function assemble(fill = false) {
+/* Cada célula cobre 12 pixels da saída (~1 mm). Qualquer pixel visível ocupa
+   a célula inteira, inclusive traços finos e pixels semitransparentes. */
+const CONTOUR_CELL = 12;
+const CONTOUR_SEARCH_LIMIT = 10_000_000;
+
+function unitsFromPixels(pixels) {
+  return pixels * UNITS_PER_INCH / DPI;
+}
+
+function yieldToPage() {
+  return new Promise(resolve => setTimeout(resolve, 0));
+}
+
+function contourGrid(film) {
+  const origin = Math.ceil(film.margin * DPI / UNITS_PER_INCH);
+  const w = px(film.w) - 2 * origin;
+  const h = px(film.h) - 2 * origin;
+  const gap = film.gap * DPI / UNITS_PER_INCH;
+  const pad = Math.ceil(gap / CONTOUR_CELL);
+  const clearance = [];
+  for (let dy = -pad; dy <= pad; dy += 1) {
+    const separation = Math.max(0, Math.abs(dy) - 1) * CONTOUR_CELL;
+    const radius = Math.sqrt(Math.max(0, gap ** 2 - separation ** 2));
+    clearance.push({dy, dx: Math.ceil(radius / CONTOUR_CELL)});
+  }
+  return {origin, w, h, cols: Math.ceil(w / CONTOUR_CELL), rows: Math.ceil(h / CONTOUR_CELL), pad, clearance};
+}
+
+function contourLimits(grid, w, h) {
+  return {
+    x: Math.floor((grid.w - w) / CONTOUR_CELL),
+    y: Math.floor((grid.h - h) / CONTOUR_CELL)
+  };
+}
+
+/* Particiona os pixels nos limites da malha vista dos dois lados do eixo.
+   Assim as quatro rotações usam a mesma amostra, mesmo com células parciais. */
+function contourAxisGroups(start, size, fullSize) {
+  const groups = [];
+  const limit = start + size;
+  for (let at = start; at < limit;) {
+    const forward = Math.floor(at / CONTOUR_CELL);
+    const reverse = Math.floor((fullSize - 1 - at) / CONTOUR_CELL);
+    const end = Math.min(limit, (forward + 1) * CONTOUR_CELL, fullSize - reverse * CONTOUR_CELL);
+    groups.push({start: at - start, end: end - start, forward, reverse});
+    at = end;
+  }
+  return groups;
+}
+
+function groupHasImage(rgba, stride, xs, ys) {
+  for (let y = ys.start; y < ys.end; y += 1) {
+    const end = y * stride + xs.end * 4;
+    for (let at = y * stride + xs.start * 4 + 3; at < end; at += 4) {
+      if (rgba[at] > 0) return true;
+    }
+  }
+  return false;
+}
+
+function mergeSpans(spans) {
+  spans.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const [left, right] of spans) {
+    const last = merged.length - 1;
+    if (last >= 0 && left <= merged[last]) {
+      merged[last] = Math.max(right, merged[last]);
+    } else {
+      merged.push(left, right);
+    }
+  }
+  return merged;
+}
+
+function maskFromCells(cells, w, h, rotation, grid) {
+  const cols = Math.ceil(w / CONTOUR_CELL);
+  const rows = Math.ceil(h / CONTOUR_CELL);
+  const lines = [];
+  const scanOrder = [];
+  const halo = Array.from({length: rows + 2 * grid.pad}, () => []);
+  let solid = true;
+  for (let y = 0; y < rows; y += 1) {
+    const line = [];
+    let occupied = 0;
+    for (let x = 0; x < cols;) {
+      if (!cells[y * cols + x]) {
+        x += 1;
+        continue;
+      }
+      const start = x;
+      do { x += 1; } while (x < cols && cells[y * cols + x]);
+      line.push(start, x);
+      occupied += x - start;
+      for (const {dy, dx} of grid.clearance) halo[y + grid.pad + dy].push([start - dx, x + dx]);
+    }
+    lines.push(line);
+    if (occupied) scanOrder.push({y, occupied});
+    if (occupied !== cols) solid = false;
+  }
+  scanOrder.sort((a, b) => b.occupied - a.occupied || Math.abs(a.y - rows / 2) - Math.abs(b.y - rows / 2));
+  return {
+    rotation, w, h, solid, lines, scan: scanOrder.map(row => row.y),
+    halo: halo.map(mergeSpans), limits: contourLimits(grid, w, h)
+  };
+}
+
+async function makeContourMasks(spec, grid) {
+  const w = px(spec.w);
+  const h = px(spec.h);
+  const cols = Math.ceil(w / CONTOUR_CELL);
+  const rows = Math.ceil(h / CONTOUR_CELL);
+  const masks = Array.from({length: 4}, () => new Uint8Array(cols * rows));
+  const unrotated = {spec, x: 0, y: 0, w, h, rotation: 0};
+  const tileW = Math.min(w, CONTOUR_CELL * 128);
+  const tileH = Math.min(h, CONTOUR_CELL * 16);
+  const canvas = document.createElement('canvas');
+  canvas.width = tileW;
+  canvas.height = tileH;
+  let lastPause = performance.now();
+
+  try {
+    const ctx = canvas2D(canvas, {willReadFrequently: true});
+    ctx.imageSmoothingQuality = 'high';
+    for (let top = 0; top < h; top += tileH) {
+      const height = Math.min(tileH, h - top);
+      const yGroups = contourAxisGroups(top, height, h);
+      for (let left = 0; left < w; left += tileW) {
+        const width = Math.min(tileW, w - left);
+        const xGroups = contourAxisGroups(left, width, w);
+        const rgba = paintTile(ctx, [unrotated], left, top, width, height);
+        for (const ys of yGroups) {
+          for (const xs of xGroups) {
+            if (!groupHasImage(rgba, width * 4, xs, ys)) continue;
+            masks[0][ys.forward * cols + xs.forward] = 1;
+            masks[1][xs.forward * rows + ys.reverse] = 1;
+            masks[2][ys.reverse * cols + xs.reverse] = 1;
+            masks[3][xs.reverse * rows + ys.forward] = 1;
+          }
+        }
+      }
+      if (performance.now() - lastPause > 30) {
+        await yieldToPage();
+        lastPause = performance.now();
+      }
+    }
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+  return masks.map((cells, rotation) => maskFromCells(cells, rotation % 2 ? h : w, rotation % 2 ? w : h, rotation, grid));
+}
+
+function emptyContourBoard(grid) {
+  return {lines: Array.from({length: grid.rows}, () => []), clearAt: 0, bottom: 0};
+}
+
+/* A área de segurança é gravada somente no mapa de colisão. O PNG mantém
+   os pixels originais do desenho, sem bordas ou preenchimentos extras. */
+function addContour(board, grid, piece) {
+  const {mask, gx, gy} = piece;
+  for (let row = 0; row < mask.halo.length; row += 1) {
+    const lineY = gy + row - grid.pad;
+    const halo = mask.halo[row];
+    if (!halo.length || lineY < 0 || lineY >= grid.rows) continue;
+    const ranges = [];
+    const current = board.lines[lineY];
+    for (let i = 0; i < current.length; i += 2) ranges.push([current[i], current[i + 1]]);
+    for (let i = 0; i < halo.length; i += 2) {
+      ranges.push([Math.max(0, halo[i] + gx), Math.min(grid.cols, halo[i + 1] + gx)]);
+    }
+    board.lines[lineY] = mergeSpans(ranges);
+    board.clearAt = Math.max(board.clearAt, lineY + 1);
+  }
+  board.bottom = Math.max(board.bottom, gy * CONTOUR_CELL + mask.h);
+}
+
+function firstSpanAfter(line, x) {
+  let start = 0;
+  let end = line.length / 2;
+  while (start < end) {
+    const middle = (start + end) >>> 1;
+    if (line[middle * 2 + 1] <= x) start = middle + 1;
+    else end = middle;
+  }
+  return start * 2;
+}
+
+/* Um conflito com um segmento já ocupado permite saltar todas as
+   posições X que manteriam esse mesmo conflito. */
+function contourJump(board, mask, x, y, budget) {
+  for (const dy of mask.scan) {
+    if (budget && --budget.left < 0) return Infinity;
+    const occupied = board.lines[y + dy];
+    if (!occupied.length) continue;
+    const row = mask.lines[dy];
+    for (let i = 0; i < row.length; i += 2) {
+      const at = firstSpanAfter(occupied, x + row[i]);
+      if (at < occupied.length && occupied[at] < x + row[i + 1]) return occupied[at + 1] - row[i];
+    }
+  }
+  return x;
+}
+
+async function placeContour(board, mask, cursor, ceiling, budget, clock) {
+  const upper = Math.floor((ceiling - mask.h) / CONTOUR_CELL);
+  const end = Math.min(mask.limits.y, upper, board.clearAt);
+  for (; cursor.y <= end; cursor.y += 1, cursor.x = 0) {
+    let x = cursor.x;
+    while (x <= mask.limits.x) {
+      const jump = contourJump(board, mask, x, cursor.y, budget);
+      if (jump === x) {
+        cursor.x = x;
+        return {gx: x, gy: cursor.y, mask};
+      }
+      x = jump;
+    }
+    if (budget.left < 0) break;
+    if (performance.now() - clock.last > 30) {
+      await yieldToPage();
+      clock.last = performance.now();
+    }
+  }
+  return null;
+}
+
+function contourPose(piece, grid, mask, gx, gy) {
+  return {
+    ...piece, mask, gx, gy, rotation: mask.rotation,
+    x: unitsFromPixels(grid.origin + gx * CONTOUR_CELL),
+    y: unitsFromPixels(grid.origin + gy * CONTOUR_CELL),
+    w: unitsFromPixels(mask.w), h: unitsFromPixels(mask.h)
+  };
+}
+
+function usableRotations(spec) {
+  const masks = spec.masks || [];
+  if (!spec.autoRotate) return masks.slice(0, 1);
+  if (masks.every(mask => mask.solid)) return masks.slice(0, spec.w === spec.h ? 1 : 2);
+  return masks;
+}
+
+function expandCopies(specs) {
+  return specs.flatMap(spec => Array.from({length: spec.count}, (_, index) => ({
+    id: spec.art.id + '-' + index, index, spec
+  })));
+}
+
+async function packContours(film, grid, specs, compare) {
+  const items = expandCopies(specs.slice().sort(compare));
+  const pieces = [];
+  const missing = new Map();
+  const board = emptyContourBoard(grid);
+  const cursors = new Map();
+  const budget = {left: CONTOUR_SEARCH_LIMIT};
+  const clock = {last: performance.now()};
+
+  for (const item of items) {
+    let best = null;
+    for (const mask of usableRotations(item.spec)) {
+      if (!mask.scan.length || mask.limits.x < 0 || mask.limits.y < 0 || budget.left < 0) continue;
+      if (!cursors.has(mask)) cursors.set(mask, {x: 0, y: 0});
+      const ceiling = best ? best.score[0] : Infinity;
+      const match = await placeContour(board, mask, cursors.get(mask), ceiling, budget, clock);
+      if (!match) continue;
+      const bottom = match.gy * CONTOUR_CELL + mask.h;
+      const score = [Math.max(board.bottom, bottom), bottom, match.gx, match.gy, mask.rotation];
+      if (!best || betterScore(score, best.score)) best = {...match, score};
+    }
+    if (best) {
+      const piece = contourPose(item, grid, best.mask, best.gx, best.gy);
+      addContour(board, grid, piece);
+      pieces.push(piece);
+    } else {
+      const name = item.spec.art.name;
+      missing.set(name, (missing.get(name) || 0) + 1);
+    }
+    if (performance.now() - clock.last > 30) {
+      await yieldToPage();
+      clock.last = performance.now();
+    }
+  }
+  return {film, grid, mode: 'contour', pieces, missing: Array.from(missing), total: items.length};
+}
+
+function comparePlans(a, b) {
+  const aCount = a.pieces.length;
+  const bCount = b.pieces.length;
+  return bCount - aCount || px(usedLength(a)) - px(usedLength(b));
+}
+
+async function optimizedPlan(film, specs, mode, progress) {
+  const rectangles = packRoll(film, specs);
+  if (mode === 'boxes') return rectangles;
+  const reference = {label: 'Retângulos', count: rectangles.pieces.length, length: usedLength(rectangles)};
+  const hasFreePixels = specs.some(spec => spec.art.bounds.visiblePixels < spec.crop.w * spec.crop.h);
+  if (!hasFreePixels) return {...rectangles, reference, allSolid: true};
+
+  const grid = contourGrid(film);
+  for (const [index, spec] of specs.entries()) {
+    const normal = contourLimits(grid, px(spec.w), px(spec.h));
+    const turned = contourLimits(grid, px(spec.h), px(spec.w));
+    if ((normal.x < 0 || normal.y < 0) && (!spec.autoRotate || turned.x < 0 || turned.y < 0)) continue;
+    progress('Lendo os contornos · ' + (index + 1) + ' / ' + specs.length);
+    await yieldToPage();
+    spec.masks = await makeContourMasks(spec, grid);
+    if (!spec.masks[0].scan.length) {
+      throw new Error('“' + spec.art.name + '” perdeu os detalhes visíveis neste tamanho. Aumente a medida ou use uma versão mais nítida.');
+    }
+  }
+
+  progress('Testando posições por tamanho da arte…');
+  await yieldToPage();
+  const byExtent = await packContours(film, grid, specs, (a, b) => b.w * b.h - a.w * a.h);
+  let best = byExtent;
+  if (specs.length > 1) {
+    progress('Testando posições pela área visível…');
+    await yieldToPage();
+    const area = spec => spec.w * spec.h * spec.art.bounds.visiblePixels / (spec.crop.w * spec.crop.h);
+    const byInk = await packContours(film, grid, specs, (a, b) => area(b) - area(a));
+    if (comparePlans(byInk, best) < 0) best = byInk;
+  }
+  if (mode === 'auto' && comparePlans(rectangles, best) < 0) {
+    return {...rectangles, reference: {label: 'Contorno testado', count: best.pieces.length, length: usedLength(best)}};
+  }
+  return {...best, reference};
+}
+
+async function assemble(fill = false) {
   if (state.busy || !state.arts.length || (fill && state.arts.length !== 1)) return;
+  setBusy(true);
   try {
     const film = readFilm();
     const specs = readArts(fill);
-    const plan = packRoll(film, specs);
+    notify('Preparando o encaixe do rolo…');
+    await yieldToPage();
+    const plan = await optimizedPlan(film, specs, ui.nestMode.value, notify);
     let reachedLimit = false;
     if (fill && plan.pieces.length) {
       reachedLimit = plan.pieces.length === MAX_COPIES;
@@ -765,6 +1109,7 @@ function assemble(fill = false) {
     }
     state.plan = plan;
     state.selection = null;
+    state.manualBoard = null;
     renderPreview();
     updateStats();
     if (plan.missing.length) {
@@ -775,17 +1120,22 @@ function assemble(fill = false) {
     } else if (reachedLimit) {
       notify('Foram colocadas ' + MAX_COPIES + ' cópias, o limite por montagem.', 'ok');
     } else {
-      notify('Rolo montado. Selecione uma estampa para ajustar a posição ou o giro.', 'ok');
+      const message = plan.mode === 'contour' ? 'Rolo montado por contorno.' : 'Rolo montado por retângulos.';
+      notify(message + ' Selecione uma estampa para ajustar a posição ou o giro.', 'ok');
     }
   } catch (error) {
     notify(error.message, 'warn');
   } finally {
-    updateButtons();
+    setBusy(false);
   }
 }
 
 function usedLength(plan) {
   if (!plan?.pieces.length) return 0;
+  if (plan.grid) {
+    const lastPixel = Math.max(...plan.pieces.map(piece => piece.gy * CONTOUR_CELL + piece.mask.h));
+    return Math.min(plan.film.h, unitsFromPixels(lastPixel + 2 * plan.grid.origin));
+  }
   return Math.max(...plan.pieces.map(piece => piece.y + piece.h)) + plan.film.margin;
 }
 
@@ -793,9 +1143,34 @@ function exportLength(plan) {
   return ui.lengthMode.value === 'full' ? plan.film.h : usedLength(plan);
 }
 
+function updateComparison(plan, length) {
+  const reference = plan?.reference;
+  ui.comparison.hidden = !reference || !plan.pieces.length;
+  if (ui.comparison.hidden) return;
+  if (plan.allSolid) {
+    ui.comparison.textContent = 'As artes têm pixels visíveis em toda a área. Foi usado o encaixe retangular.';
+    return;
+  }
+  const count = plan.pieces.length;
+  if (count !== reference.count) {
+    ui.comparison.textContent = reference.label + ': ' + reference.count + ' cópias · Atual: ' + count + ' cópias.';
+    return;
+  }
+  const compared = reference.label + ': ' + formatCm(reference.length) + ' cm · Atual: ' + formatCm(length) + ' cm';
+  const difference = reference.length - length;
+  if (Math.abs(difference) < 1) {
+    ui.comparison.textContent = compared + ' · Mesma metragem';
+    return;
+  }
+  const percent = decimalFormat.format(Math.round(1000 * Math.abs(difference) / reference.length) / 10);
+  const direction = difference > 0 ? ' a menos' : ' a mais';
+  ui.comparison.textContent = compared + ' · ' + formatCm(Math.abs(difference)) + ' cm' + direction + ' (' + percent + '%).';
+}
+
 function updateStats() {
   const plan = state.plan;
   const length = usedLength(plan);
+  updateComparison(plan, length);
   if (!plan || !length) {
     ui.used.textContent = '—';
     ui.copies.textContent = plan ? '0 / ' + plan.total : '—';
@@ -807,9 +1182,11 @@ function updateStats() {
   const exported = exportLength(plan);
   ui.used.textContent = decimalFormat.format(length / 10000) + ' m';
   ui.copies.textContent = plan.pieces.length + ' / ' + plan.total;
-  const area = plan.pieces.reduce((sum, piece) => sum + piece.w * piece.h, 0);
+  const area = plan.pieces.reduce((sum, piece) => {
+    const {art, crop} = piece.spec;
+    return sum + piece.w * piece.h * art.bounds.visiblePixels / (crop.w * crop.h);
+  }, 0);
   ui.yield.textContent = decimalFormat.format(Math.round(1000 * area / (plan.film.w * exported)) / 10) + '%';
-  ui.yield.title = 'Área dos retângulos das artes dividida pela área do PNG';
   const price = numberValue(ui.price.value);
   ui.estimate.textContent = Number.isFinite(price) && !plan.missing.length
     ? currencyFormat.format(ui.billing.value === 'fixed' ? price : price * exported / 10000)
@@ -844,9 +1221,12 @@ function paintPiece(node, piece) {
   node.style.width = (piece.w * scale) + 'px';
   node.style.height = (piece.h * scale) + 'px';
   const frame = node.firstElementChild;
-  frame.style.width = ((piece.rotated ? piece.h : piece.w) * scale) + 'px';
-  frame.style.height = ((piece.rotated ? piece.w : piece.h) * scale) + 'px';
-  frame.style.transform = piece.rotated ? 'translateX(' + (piece.w * scale) + 'px) rotate(90deg)' : '';
+  const sideways = piece.rotation % 2;
+  frame.style.width = ((sideways ? piece.h : piece.w) * scale) + 'px';
+  frame.style.height = ((sideways ? piece.w : piece.h) * scale) + 'px';
+  const tx = piece.rotation === 1 || piece.rotation === 2 ? piece.w * scale : 0;
+  const ty = piece.rotation === 2 || piece.rotation === 3 ? piece.h * scale : 0;
+  frame.style.transform = 'translate(' + tx + 'px,' + ty + 'px) rotate(' + piece.rotation * 90 + 'deg)';
 }
 
 function buildPiece(piece) {
@@ -894,6 +1274,7 @@ function renderPreview() {
   ui.roll.style.width = (film.w * state.scale) + 'px';
   ui.roll.style.height = (film.h * state.scale) + 'px';
   ui.roll.classList.toggle('dark', ui.background.value === 'dark');
+  ui.roll.classList.toggle('contour', plan.mode === 'contour');
   const nodes = document.createDocumentFragment();
   if (film.margin > 0) {
     const guide = document.createElement('div');
@@ -939,19 +1320,60 @@ function updateSelection() {
   ui.pieceY.value = formatCm(selected.y);
 }
 
-function fitsManual(piece, candidate) {
-  const {w, h, margin, gap} = state.plan.film;
+function manualContourBoard(piece, plan) {
+  if (state.manualBoard?.id !== piece.id) {
+    const board = emptyContourBoard(plan.grid);
+    for (const other of plan.pieces) {
+      if (other.id !== piece.id) addContour(board, plan.grid, other);
+    }
+    state.manualBoard = {id: piece.id, board};
+  }
+  return state.manualBoard.board;
+}
+
+function manualPose(piece, candidate) {
+  const plan = state.plan;
+  if (plan.grid) {
+    const grid = plan.grid;
+    const mask = piece.spec.masks[candidate.rotation];
+    const toCell = value => Math.round((value * DPI / UNITS_PER_INCH - grid.origin) / CONTOUR_CELL);
+    const gx = toCell(candidate.x);
+    const gy = toCell(candidate.y);
+    if (gx < 0 || gy < 0 || gx > mask.limits.x || gy > mask.limits.y) return null;
+    const board = manualContourBoard(piece, plan);
+    if (contourJump(board, mask, gx, gy) !== gx) return null;
+    return contourPose(candidate, grid, mask, gx, gy);
+  }
+
+  const {w, h, margin, gap} = plan.film;
   if (candidate.x < margin || candidate.y < margin ||
-      candidate.x + candidate.w > w - margin || candidate.y + candidate.h > h - margin) return false;
-  return !state.plan.pieces.some(other => other.id !== piece.id && overlaps(candidate, other, gap));
+      candidate.x + candidate.w > w - margin || candidate.y + candidate.h > h - margin) return null;
+  if (plan.pieces.some(other => other.id !== piece.id && overlaps(candidate, other, gap))) return null;
+  return candidate;
+}
+
+function clampToFilm(candidate) {
+  const plan = state.plan;
+  const xmin = plan.grid ? unitsFromPixels(plan.grid.origin) : plan.film.margin;
+  let xmax = plan.film.w - plan.film.margin - candidate.w;
+  let ymax = plan.film.h - plan.film.margin - candidate.h;
+  if (plan.grid) {
+    const {limits} = candidate.spec.masks[candidate.rotation];
+    xmax = unitsFromPixels(plan.grid.origin + limits.x * CONTOUR_CELL);
+    ymax = unitsFromPixels(plan.grid.origin + limits.y * CONTOUR_CELL);
+  }
+  candidate.x = Math.min(xmax, Math.max(xmin, candidate.x));
+  candidate.y = Math.min(ymax, Math.max(xmin, candidate.y));
+  return candidate;
 }
 
 function applyManual(piece, candidate, report = true) {
-  if (!fitsManual(piece, candidate)) {
+  const position = manualPose(piece, candidate);
+  if (!position) {
     if (report) notify('Ajuste a posição para manter a margem e a distância entre as estampas.', 'warn');
     return false;
   }
-  Object.assign(piece, candidate);
+  Object.assign(piece, position);
   paintPiece(pieceNodes.get(piece.id), piece);
   updateCutLine();
   updateStats();
@@ -975,12 +1397,7 @@ function commitCoordinates() {
 function rotateSelected() {
   const piece = state.selection;
   if (!piece || state.busy) return;
-  const film = state.plan.film;
-  const w = piece.h;
-  const h = piece.w;
-  const x = Math.min(piece.x, film.w - film.margin - w);
-  const y = Math.min(piece.y, film.h - film.margin - h);
-  const candidate = {...piece, x, y, w, h, rotated: !piece.rotated};
+  const candidate = clampToFilm({...piece, w: piece.h, h: piece.w, rotation: (piece.rotation + 1) % 4});
   if (applyManual(piece, candidate, false)) {
     updateSelection();
     notify('Estampa girada 90°.', 'ok');
@@ -990,13 +1407,30 @@ function rotateSelected() {
 }
 
 function getPiece(event) {
+  const plan = state.plan;
+  if (plan?.grid && event.type === 'pointerdown') {
+    const rect = ui.roll.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / state.scale;
+    const y = (event.clientY - rect.top) / state.scale;
+    for (let i = plan.pieces.length - 1; i >= 0; i -= 1) {
+      const piece = plan.pieces[i];
+      if (x < piece.x || x >= piece.x + piece.w || y < piece.y || y >= piece.y + piece.h) continue;
+      const cellX = Math.floor((x - piece.x) * DPI / UNITS_PER_INCH / CONTOUR_CELL);
+      const cellY = Math.floor((y - piece.y) * DPI / UNITS_PER_INCH / CONTOUR_CELL);
+      const line = piece.mask.lines[cellY];
+      if (!line) continue;
+      const at = firstSpanAfter(line, cellX);
+      if (at < line.length && line[at] <= cellX) return piece;
+    }
+    return null;
+  }
   const node = event.target.closest('[data-piece]');
   if (!node) return null;
-  return state.plan?.pieces.find(piece => piece.id === node.dataset.piece) || null;
+  return plan?.pieces.find(piece => piece.id === node.dataset.piece) || null;
 }
 
 ui.roll.addEventListener('click', event => {
-  if (state.busy) return;
+  if (state.busy || event.detail !== 0) return;
   state.selection = getPiece(event);
   updateSelection();
 });
@@ -1004,10 +1438,12 @@ ui.roll.addEventListener('click', event => {
 ui.roll.addEventListener('pointerdown', event => {
   if (event.button !== 0 || state.busy || state.drag) return;
   const piece = getPiece(event);
-  if (!piece) return;
   state.selection = piece;
   updateSelection();
+  if (!piece) return;
+  event.preventDefault();
   const node = pieceNodes.get(piece.id);
+  node.focus({preventScroll: true});
   node.setPointerCapture(event.pointerId);
   state.drag = {
     id: event.pointerId, node, piece, origin: {...piece}, pointerX: event.clientX, pointerY: event.clientY,
@@ -1023,11 +1459,9 @@ ui.roll.addEventListener('pointermove', event => {
   if (!drag.moved && Math.hypot(offsetX, offsetY) < 4) return;
   drag.moved = true;
   drag.node.classList.add('dragging');
-  const {w, h, margin} = state.plan.film;
-  const roundToMillimeter = offset => Math.round(offset / state.scale / 10) * 10;
-  const x = Math.min(w - margin - drag.piece.w, Math.max(margin, drag.origin.x + roundToMillimeter(offsetX)));
-  const y = Math.min(h - margin - drag.piece.h, Math.max(margin, drag.origin.y + roundToMillimeter(offsetY)));
-  drag.blocked = !applyManual(drag.piece, {...drag.piece, x, y}, false);
+  const x = drag.origin.x + offsetX / state.scale;
+  const y = drag.origin.y + offsetY / state.scale;
+  drag.blocked = !applyManual(drag.piece, clampToFilm({...drag.piece, x, y}), false);
 });
 
 function endDrag(event) {
@@ -1102,6 +1536,7 @@ function pngHeader(width, height) {
 function rasterPiece(piece) {
   const x = px(piece.x);
   const y = px(piece.y);
+  if (piece.mask) return {...piece, x, y, w: piece.mask.w, h: piece.mask.h};
   return {...piece, x, y, w: px(piece.x + piece.w) - x, h: px(piece.y + piece.h) - y};
 }
 
@@ -1110,13 +1545,15 @@ function paintTile(context, pieces, left, top, width, height) {
   for (const piece of pieces) {
     context.save();
     context.translate(piece.x - left, piece.y - top);
-    if (piece.rotated) {
-      context.translate(piece.w, 0);
-      context.rotate(Math.PI / 2);
+    switch (piece.rotation) {
+      case 1: context.transform(0, 1, -1, 0, piece.w, 0); break;
+      case 2: context.transform(-1, 0, 0, -1, piece.w, piece.h); break;
+      case 3: context.transform(0, -1, 1, 0, 0, piece.h); break;
+      default: break;
     }
     const crop = piece.spec.crop;
-    const drawW = piece.rotated ? piece.h : piece.w;
-    const drawH = piece.rotated ? piece.w : piece.h;
+    const drawW = piece.rotation % 2 ? piece.h : piece.w;
+    const drawH = piece.rotation % 2 ? piece.w : piece.h;
     context.drawImage(piece.spec.art.image, crop.x, crop.y, crop.w, crop.h, 0, 0, drawW, drawH);
     context.restore();
   }
@@ -1273,13 +1710,6 @@ async function makeSample(sample, index) {
   ctx.lineWidth = 3;
   ctx.strokeStyle = sample.color;
   ctx.beginPath();
-  if (index === 1) {
-    ctx.ellipse(210, 262, 152, 203, 0, 0, Math.PI * 2);
-  } else {
-    ctx.roundRect(52, 43, 316, 444, index === 0 ? 142 : 16);
-  }
-  ctx.stroke();
-  ctx.beginPath();
   ctx.moveTo(173, 305);
   ctx.bezierCurveTo(218, 257, 195, 201, 232, 150);
   ctx.stroke();
@@ -1370,6 +1800,7 @@ ui.pieceX.addEventListener('change', commitCoordinates);
 ui.pieceY.addEventListener('change', commitCoordinates);
 ui.background.addEventListener('change', () => ui.roll.classList.toggle('dark', ui.background.value === 'dark'));
 ui.zoom.addEventListener('change', renderPreview);
+ui.nestMode.addEventListener('change', markChanged);
 ui.lengthMode.addEventListener('change', () => {
   updateCutLine();
   updateStats();
