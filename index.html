@@ -1,0 +1,1395 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Monte e exporte seus rolos DTF em PNG transparente a 300 DPI.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
+  <title>Gerador de rolo DTF | Ste Artts</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f8f4ee;
+      --surface: #fffefa;
+      --ink: #302824;
+      --quiet: #655950;
+      --line: #e7dfd5;
+      --accent: #713745;
+      --accent-hover: #552636;
+      --rose: #f8ebed;
+      --forest: #405b4e;
+      --warn: #8a4d12;
+      --serif: Georgia, 'Times New Roman', serif;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.5 var(--sans); }
+    button, input, select { font: inherit; color: inherit; }
+    button, summary, select { cursor: pointer; }
+    button:disabled, fieldset:disabled button { cursor: default; opacity: .54; }
+    :focus-visible { outline: 2px solid #926018; outline-offset: 3px; }
+    [hidden] { display: none !important; }
+    .topbar { border-bottom: 1px solid var(--line); background: var(--surface); }
+    .topbar-inner, main { width: min(100% - 52px, 1340px); margin-inline: auto; }
+    .topbar-inner {
+      min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { font: 700 1.48rem/1.15 var(--serif); color: var(--accent); letter-spacing: -.045em; }
+    .privacy { color: var(--forest); font-size: .82rem; font-weight: 650; }
+    .privacy::before {
+      content: ''; display: inline-block; width: .42rem; height: .42rem; margin: 0 .46rem .12rem 0;
+      border-radius: 50%; background: #688471;
+    }
+    main { padding: 32px 0 38px; }
+    h1, h2, p { margin: 0; }
+    h1 { font: 400 clamp(2.15rem, 4.5vw, 3.7rem)/1.06 var(--serif); letter-spacing: -.057em; }
+    h2 { font: 400 1.55rem/1.2 var(--serif); letter-spacing: -.035em; }
+    .intro { margin: 8px 0 26px; color: var(--quiet); }
+    .editor { display: grid; grid-template-columns: minmax(334px, 398px) minmax(0, 1fr); gap: 19px; align-items: start; }
+    .sidebar { display: grid; gap: 16px; min-width: 0; }
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 15px; min-width: 0; }
+    .settings, .asset-panel { padding: 18px; }
+    .panel-top, .stage-top, .stage-tools, .download-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .settings .panel-top { margin-bottom: 13px; }
+    fieldset { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .presets button, .button {
+      display: inline-flex; align-items: center; justify-content: center; gap: .4em; min-height: 38px;
+      padding: 6px 11px; border-radius: 8px; border: 1px solid var(--line);
+      background: var(--surface); color: var(--ink); font-weight: 660; font-size: .865rem; text-align: center;
+      text-decoration: none;
+    }
+    .presets button { flex: 1; min-width: 88px; }
+    .presets button[aria-pressed="true"] { color: var(--accent); background: var(--rose); border-color: #d9aeb8; }
+    .button:not(:disabled):hover, .presets button:not(:disabled):hover { background: #f5ede6; }
+    .primary { background: var(--accent); color: #fff; border-color: var(--accent); padding: 8px 16px; }
+    .primary:not(:disabled):hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .button.text-button { padding-inline: 8px; border-color: transparent; background: transparent; color: var(--accent); }
+    .two-fields, .art-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+    .art-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    label.field { display: grid; gap: 3px; color: var(--quiet); font-size: .85rem; font-weight: 640; }
+    label.field.full { margin-top: 12px; }
+    .field input, .field select, .stage-tools select {
+      width: 100%; min-width: 0; min-height: 39px; padding: 6px 9px; border: 1px solid #ded4c8;
+      border-radius: 7px; background: #fff; color: var(--ink); font-weight: 580; font-size: .96rem;
+    }
+    select {
+      appearance: none;
+      background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%) !important;
+      background-position: calc(100% - 14px) 52%, calc(100% - 9px) 52% !important;
+      background-size: 5px 5px !important; background-repeat: no-repeat !important;
+      padding-right: 25px !important;
+    }
+    details { margin-top: 12px; }
+    summary { color: var(--accent); font-weight: 650; font-size: .865rem; }
+    summary + .two-fields, summary + .art-options { margin-top: 8px; }
+    .asset-panel .panel-top { margin-bottom: 11px; }
+    .asset-count { font-size: .82rem; color: var(--quiet); }
+    .dropzone {
+      width: 100%; min-height: 77px; display: grid; place-items: center; gap: 3px; align-content: center;
+      padding: 9px; border: 1px dashed #b3938d; border-radius: 9px; color: var(--accent);
+      background: #fcf6f4; font-weight: 700;
+    }
+    .dropzone small { font-size: .82rem; color: var(--quiet); font-weight: 520; }
+    .dropzone:not(:disabled):hover, .dropzone.drag-over { background: var(--rose); border-color: var(--accent); }
+    .asset-list { display: grid; gap: 9px; }
+    .asset-list:not(:empty) { margin-top: 12px; }
+    .asset-card { padding: 11px; border: 1px solid var(--line); border-radius: 9px; }
+    .asset-top { display: grid; grid-template-columns: 38px minmax(0,1fr) 34px; gap: 8px; align-items: start; margin-bottom: 9px; }
+    .asset-thumb {
+      display: block; width: 38px; height: 38px; object-fit: contain; padding: 2px; border: 1px solid var(--line);
+      background: #f7f2ee; border-radius: 6px;
+    }
+    .asset-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .89rem; }
+    .art-quality { color: var(--forest); font-size: .8rem; line-height: 1.3; }
+    .art-quality.warning { color: var(--warn); }
+    .icon-button { padding: 0; width: 34px; min-height: 34px; font-size: 1.15rem; }
+    .art-options { display: grid; gap: 4px; }
+    .art-options label { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--quiet); }
+    input[type="checkbox"] { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0; }
+    .asset-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+    .stage-top { padding: 16px 18px 12px; }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); margin: 0; border-block: 1px solid var(--line); }
+    .stat { min-width: 0; padding: 8px 13px; }
+    .stat + .stat { border-left: 1px solid var(--line); }
+    dt { color: var(--quiet); font-size: .78rem; font-weight: 610; }
+    dd { margin: 1px 0 0; font-size: clamp(.93rem, 1.65vw, 1.16rem); font-weight: 700; letter-spacing: -.028em; overflow-wrap: anywhere; }
+    .stage-tools { padding: 8px 14px; }
+    .stage-tools > p { color: var(--quiet); font-size: .84rem; }
+    .view-tools { display: flex; align-items: center; gap: 7px; }
+    .stage-tools select { width: auto; min-height: 34px; font-size: .82rem; font-weight: 640; }
+    .stage {
+      position: relative; min-height: 315px; height: min(54vh, 535px); overflow: auto; padding: 19px 12px 20px;
+      background: #eee8e1; border-block: 1px solid var(--line); overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+    }
+    .assembly { position: relative; width: fit-content; margin: 0 auto; padding: 21px 0 0 32px; }
+    .ruler { position: absolute; color: #65584e; font-size: .74rem; font-variant-numeric: tabular-nums; pointer-events: none; }
+    #rulerX { top: 0; left: 32px; right: 0; height: 21px; }
+    #rulerY { top: 21px; left: 0; bottom: 0; width: 32px; }
+    #rulerX span, #rulerY span { position: absolute; line-height: 15px; }
+    #rulerX span { padding-right: 3px; }
+    #rulerY span { right: 0; padding-right: 7px; }
+    #rulerY span::after { content: ''; position: absolute; right: 0; top: 0; width: 4px; border-top: 1px solid #b9aaa0; }
+    .roll {
+      position: relative; overflow: hidden; isolation: isolate; border-radius: 2px;
+      background-color: #fffdfa;
+      background-image: conic-gradient(#eae5df 25%, transparent 0 50%, #eae5df 0 75%, transparent 0);
+      background-size: 17px 17px; box-shadow: 0 0 0 1px #d7cabc, 0 5px 17px #6f504b1a;
+    }
+    .roll.dark { background-color: #312c2c; background-image: conic-gradient(#423936 25%, transparent 0 50%, #423936 0 75%, transparent 0); }
+    .cut-line {
+      position: absolute; z-index: 1; left: 0; right: 0; border-top: 1px dashed #9e5164; pointer-events: none;
+    }
+    .margin-guide { position: absolute; z-index: 1; border: 1px dashed #a37f76; opacity: .85; pointer-events: none; }
+    .piece {
+      position: absolute; display: block; z-index: 2; margin: 0; padding: 0;
+      border: 0; outline: 1px solid #74605258; background: transparent;
+      cursor: grab; touch-action: none; appearance: none; user-select: none;
+    }
+    .piece:hover, .piece.selected { outline: 2px solid #985062; z-index: 3; }
+    .piece:focus-visible { outline: 2px solid #926018; outline-offset: 2px; z-index: 3; }
+    .piece.dragging { cursor: grabbing; z-index: 4; }
+    .piece-frame { display: block; position: absolute; inset: 0 auto auto 0; transform-origin: top left; overflow: hidden; pointer-events: none; }
+    .piece-frame img { display: block; position: absolute; max-width: none; pointer-events: none; }
+    .empty-stage { min-height: 100%; display: grid; place-content: center; justify-items: center; text-align: center; padding: 12px; gap: 4px; }
+    .empty-stage p { color: var(--quiet); font-size: .9rem; }
+    .empty-icon {
+      display: grid; grid-template-columns: 24px 16px; grid-template-rows: 13px 15px 10px;
+      gap: 3px; padding: 5px; border: 1px solid #b49991; border-radius: 4px; margin-bottom: 7px;
+      background: #f9f4f0;
+    }
+    .empty-icon i { border: 1px solid #c3a19b; border-radius: 2px; background: #f0dedb; }
+    .empty-icon i:nth-child(1) { grid-row: span 2; }
+    .empty-icon i:nth-child(2) { background: #e3e7de; }
+    .empty-icon i:nth-child(4) { grid-column: span 2; background: #eddfcd; }
+    .piece-controls {
+      display: grid; grid-template-columns: minmax(0,1fr) 105px 105px auto; gap: 8px; align-items: end;
+      padding: 9px 14px; border-bottom: 1px solid var(--line);
+    }
+    .piece-controls strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+    .download-bar { padding: 12px 14px; min-height: 65px; }
+    .notice { font-size: .86rem; color: var(--quiet); overflow-wrap: anywhere; }
+    .notice.warn { color: #783d10; }
+    .notice.ok { color: var(--forest); }
+    #download { flex: 0 0 auto; }
+    .file-caption { padding: 0 14px 11px; color: var(--quiet); font-size: .8rem; }
+    noscript { display: block; padding: 1rem; color: var(--warn); }
+    @media (max-width: 965px) {
+      .topbar-inner, main { width: min(100% - 32px, 1340px); }
+      .editor { grid-template-columns: minmax(290px, 340px) minmax(0,1fr); gap: 12px; }
+      .stage-tools > p { display: none; }
+      .stage-tools { justify-content: end; }
+      .piece-controls { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; }
+      .piece-controls strong { grid-column: 1 / -1; }
+    }
+    @media (max-width: 730px) {
+      main { padding-top: 22px; }
+      .intro { margin-bottom: 16px; font-size: .94rem; }
+      .editor { grid-template-columns: minmax(0,1fr); }
+      .sidebar { gap: 12px; }
+      .stage { height: 425px; }
+      .settings, .asset-panel { padding: 14px; }
+      .stage-top { padding: 13px; }
+      .privacy { font-size: .75rem; }
+    }
+    @media (max-width: 380px) {
+      main, .topbar-inner { width: calc(100% - 22px); }
+      .stat { padding-inline: 6px; }
+      .download-bar { flex-wrap: wrap; }
+      .download-bar #download { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">Ste Artts</div>
+      <div class="privacy">Processamento no seu aparelho</div>
+    </div>
+  </header>
+  <main>
+    <h1>Gerador de rolo DTF</h1>
+    <p class="intro">Encaixe suas estampas no filme, confira a metragem e baixe o PNG em 300 DPI.</p>
+    <noscript>Ative o JavaScript do navegador para montar e exportar o rolo.</noscript>
+    <div class="editor">
+      <div class="sidebar">
+        <section class="panel settings" aria-labelledby="filmTitle">
+          <div class="panel-top"><h2 id="filmTitle">Filme</h2></div>
+          <fieldset id="filmFields" aria-labelledby="filmTitle">
+            <div class="presets" aria-label="Medidas rápidas">
+              <button type="button" data-width="58" data-length="100" aria-pressed="true">58 × 100</button>
+              <button type="button" data-width="60" data-length="100" aria-pressed="false">60 × 100</button>
+              <button type="button" data-width="50" data-length="200" aria-pressed="false">50 × 200</button>
+            </div>
+            <div class="two-fields">
+              <label class="field">Largura (cm)<input id="filmWidth" inputmode="decimal" value="58" autocomplete="off"></label>
+              <label class="field">Limite do rolo (cm)<input id="filmLength" inputmode="decimal" value="100" autocomplete="off"></label>
+              <label class="field">Entre artes (mm)<input id="gap" inputmode="decimal" value="3" autocomplete="off"></label>
+              <label class="field">Margem (mm)<input id="margin" inputmode="decimal" value="3" autocomplete="off"></label>
+            </div>
+            <label class="field full">Comprimento do PNG
+              <select id="lengthMode">
+                <option value="used">Só a área usada</option>
+                <option value="full">Rolo inteiro</option>
+              </select>
+            </label>
+            <details>
+              <summary>Custo do filme</summary>
+              <div class="two-fields">
+                <label class="field">Cobrança
+                  <select id="billing">
+                    <option value="meter">Por metro</option>
+                    <option value="fixed">Rolo fechado</option>
+                  </select>
+                </label>
+                <label class="field" id="priceLabel"><span>Valor por metro (R$)</span>
+                  <input id="price" inputmode="decimal" placeholder="0,00" autocomplete="off">
+                </label>
+              </div>
+            </details>
+          </fieldset>
+        </section>
+        <section class="panel asset-panel" aria-labelledby="artTitle">
+          <div class="panel-top"><h2 id="artTitle">Artes</h2><span class="asset-count" id="assetCount"></span></div>
+          <fieldset id="artFields" aria-labelledby="artTitle">
+            <input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,.png,.jpeg,.jpg,.webp" hidden>
+            <button id="pick" class="dropzone" type="button">
+              <span>Adicionar artes</span><small>Arraste ou selecione PNG, JPG e WebP</small>
+            </button>
+            <div class="asset-list" id="assetList"></div>
+            <div class="asset-actions">
+              <button type="button" class="button text-button" id="demo">Carregar exemplo</button>
+              <button type="button" class="button text-button" id="fill" hidden>Preencher com esta arte</button>
+            </div>
+          </fieldset>
+        </section>
+      </div>
+      <section class="panel workspace" aria-labelledby="previewTitle">
+        <div class="stage-top">
+          <h2 id="previewTitle">Prévia do rolo</h2>
+          <button class="button primary" type="button" id="pack" disabled>Montar rolo</button>
+        </div>
+        <dl class="stats">
+          <div class="stat"><dt>Metragem usada</dt><dd id="used">—</dd></div>
+          <div class="stat"><dt>Cópias no rolo</dt><dd id="copies">—</dd></div>
+          <div class="stat"><dt>Ocupação por área</dt><dd id="yield">—</dd></div>
+          <div class="stat"><dt>Custo estimado</dt><dd id="estimate">—</dd></div>
+        </dl>
+        <div class="stage-tools">
+          <p id="stageHint">Selecione ou arraste uma estampa para ajustar.</p>
+          <div class="view-tools">
+            <select id="background" aria-label="Fundo da prévia">
+              <option value="light">Fundo claro</option>
+              <option value="dark">Fundo escuro</option>
+            </select>
+            <select id="zoom" aria-label="Zoom da prévia">
+              <option value="1">Ajustar</option>
+              <option value="1.25">125%</option>
+              <option value="1.5">150%</option>
+            </select>
+          </div>
+        </div>
+        <div id="stage" class="stage" aria-label="Área de montagem">
+          <div class="empty-stage" id="emptyStage">
+            <div class="empty-icon" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+            <strong id="emptyTitle">Seu rolo aparece aqui</strong>
+            <p id="emptyText">Adicione as artes e clique em Montar rolo.</p>
+          </div>
+          <div id="assembly" class="assembly" hidden>
+            <div id="rulerX" class="ruler" aria-hidden="true"></div>
+            <div id="rulerY" class="ruler" aria-hidden="true"></div>
+            <div id="roll" class="roll"></div>
+          </div>
+        </div>
+        <fieldset id="pieceFields" disabled>
+          <div class="piece-controls" id="pieceControls" hidden>
+            <strong id="selection"></strong>
+            <label class="field">X (cm)<input id="pieceX" inputmode="decimal" autocomplete="off"></label>
+            <label class="field">Y (cm)<input id="pieceY" inputmode="decimal" autocomplete="off"></label>
+            <button class="button" id="rotatePiece" type="button">Girar 90°</button>
+          </div>
+        </fieldset>
+        <div class="download-bar">
+          <p id="notice" class="notice" role="status" aria-live="polite">O PNG preserva a transparência das artes sem fundo.</p>
+          <button class="button primary" type="button" id="download" disabled>Baixar PNG</button>
+        </div>
+        <p class="file-caption" id="fileCaption" hidden></p>
+      </section>
+    </div>
+  </main>
+  <script>
+'use strict';
+
+/* As coordenadas do editor usam décimos de milímetro. Só a saída é convertida para pixels. */
+const DPI = 300;
+const UNITS_PER_CM = 100;
+const UNITS_PER_INCH = 254;
+const MAX_COPIES = 500;
+const MAX_ARTS = 40;
+const MAX_IMAGE_PIXELS = 32_000_000;
+const MAX_TOTAL_PIXELS = 96_000_000;
+const MAX_FILE_SIZE = 40 * 1024 ** 2;
+const decimalFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 3});
+const inputFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 2, useGrouping: false});
+const currencyFormat = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
+const ids = [
+  'filmFields', 'artFields', 'filmWidth', 'filmLength', 'gap', 'margin',
+  'lengthMode', 'billing', 'priceLabel', 'price', 'files', 'pick', 'assetList',
+  'assetCount', 'demo', 'fill', 'pack', 'used', 'copies', 'yield', 'estimate',
+  'stage', 'assembly', 'emptyStage', 'emptyTitle', 'emptyText', 'rulerX',
+  'rulerY', 'roll', 'background', 'zoom', 'pieceFields', 'pieceControls',
+  'selection', 'pieceX', 'pieceY', 'rotatePiece', 'notice', 'download', 'fileCaption'
+];
+const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
+const presetButtons = Array.from(document.querySelectorAll('[data-width]'));
+const state = {arts: [], plan: null, selection: null, busy: false, scale: 1, drag: null, nextId: 1};
+const pieceNodes = new Map();
+let cutLine = null;
+
+function numberValue(input) {
+  const value = input.trim();
+  if (!/^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(value)) return NaN;
+  return Number(value.replace(',', '.'));
+}
+
+function requiredNumber(input, minimum, maximum, label) {
+  const value = numberValue(input);
+  if (!Number.isFinite(value) || value < minimum || value > maximum) {
+    throw new Error(label + ' deve ficar entre ' + decimalFormat.format(minimum) + ' e ' + decimalFormat.format(maximum) + '.');
+  }
+  return value;
+}
+
+function formatCm(units) {
+  return decimalFormat.format(units / UNITS_PER_CM);
+}
+
+function px(units) {
+  return Math.round(units * DPI / UNITS_PER_INCH);
+}
+
+function notify(message, kind = '') {
+  ui.notice.textContent = message;
+  ui.notice.className = 'notice' + (kind ? ' ' + kind : '');
+}
+
+function readFilm() {
+  const w = Math.round(requiredNumber(ui.filmWidth.value, 10, 80, 'A largura do filme (cm)') * 100);
+  const h = Math.round(requiredNumber(ui.filmLength.value, 5, 300, 'O comprimento do filme (cm)') * 100);
+  const margin = Math.round(requiredNumber(ui.margin.value, 0, 50, 'A margem (mm)') * 10);
+  const gap = Math.round(requiredNumber(ui.gap.value, 0, 50, 'O espaço entre artes (mm)') * 10);
+  if (w <= 2 * margin || h <= 2 * margin) throw new Error('Reduza a margem para deixar espaço de impressão.');
+  return {w, h, margin, gap};
+}
+
+function readArts(ignoreQuantity = false) {
+  let total = 0;
+  const result = state.arts.map(art => {
+    const w = Math.round(requiredNumber(art.fields.w.value, 0.2, 300, 'A largura de “' + art.name + '” (cm)') * 100);
+    const h = Math.round(requiredNumber(art.fields.h.value, 0.2, 300, 'A altura de “' + art.name + '” (cm)') * 100);
+    const count = ignoreQuantity ? MAX_COPIES : requiredNumber(art.fields.qty.value, 1, MAX_COPIES, 'A quantidade de “' + art.name + '”');
+    if (!Number.isInteger(count)) throw new Error('Use uma quantidade inteira para “' + art.name + '”.');
+    total += count;
+    return {art, w, h, count, autoRotate: art.fields.rotate.checked, crop: artCrop(art)};
+  });
+  if (total > MAX_COPIES) throw new Error('Cada montagem aceita até ' + MAX_COPIES + ' cópias. Divida o pedido em mais de um rolo.');
+  return result;
+}
+
+function updateButtons() {
+  const hasArts = state.arts.length > 0;
+  const hasSelection = Boolean(state.selection);
+  ui.filmFields.disabled = state.busy;
+  ui.artFields.disabled = state.busy;
+  ui.pieceFields.disabled = state.busy || !hasSelection;
+  ui.pack.disabled = state.busy || !hasArts;
+  ui.pack.textContent = state.plan ? 'Remontar rolo' : 'Montar rolo';
+  ui.demo.hidden = hasArts;
+  ui.fill.hidden = state.arts.length !== 1;
+  ui.download.disabled = state.busy || !state.plan?.pieces.length || state.plan.missing.length > 0;
+  ui.assetCount.textContent = hasArts ? state.arts.length + (state.arts.length === 1 ? ' arquivo' : ' arquivos') : '';
+}
+
+function markChanged() {
+  if (state.plan) {
+    state.plan = null;
+    state.selection = null;
+    state.drag = null;
+    renderPreview();
+    updateStats();
+    notify('Configuração alterada. Monte o rolo novamente.');
+  }
+  updateButtons();
+}
+
+function setBusy(busy) {
+  state.busy = busy;
+  updateButtons();
+}
+
+function updatePresets() {
+  for (const button of presetButtons) {
+    const matches = Number(button.dataset.width) === numberValue(ui.filmWidth.value) &&
+      Number(button.dataset.length) === numberValue(ui.filmLength.value);
+    button.setAttribute('aria-pressed', String(matches));
+  }
+}
+
+function canvas2D(canvas, options) {
+  const context = canvas.getContext('2d', options);
+  if (!context) throw new Error('O navegador não conseguiu abrir a área de desenho.');
+  return context;
+}
+
+/* Lê a área visível em blocos para evitar um segundo bitmap do tamanho da arte. */
+function inspectImage(image) {
+  const width = image.naturalWidth;
+  const height = image.naturalHeight;
+  const canvas = document.createElement('canvas');
+  const tileWidth = Math.min(1024, width);
+  const tileHeight = Math.min(256, height);
+  canvas.width = tileWidth;
+  canvas.height = tileHeight;
+  const context = canvas2D(canvas, {willReadFrequently: true});
+  let left = width;
+  let top = height;
+  let right = -1;
+  let bottom = -1;
+  let transparent = false;
+
+  try {
+    for (let tileY = 0; tileY < height; tileY += tileHeight) {
+      for (let tileX = 0; tileX < width; tileX += tileWidth) {
+        const w = Math.min(tileWidth, width - tileX);
+        const h = Math.min(tileHeight, height - tileY);
+        context.clearRect(0, 0, w, h);
+        context.drawImage(image, tileX, tileY, w, h, 0, 0, w, h);
+        const data = context.getImageData(0, 0, w, h).data;
+        for (let y = 0; y < h; y += 1) {
+          const row = 4 * w * y;
+          for (let x = 0; x < w; x += 1) {
+            const alpha = data[row + 4 * x + 3];
+            if (alpha < 255) transparent = true;
+            if (alpha === 0) continue;
+            if (tileX + x < left) left = tileX + x;
+            if (tileX + x > right) right = tileX + x;
+            if (tileY + y < top) top = tileY + y;
+            if (tileY + y > bottom) bottom = tileY + y;
+          }
+        }
+      }
+    }
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+  if (right < 0) throw new Error('a imagem é totalmente transparente');
+  return {x: left, y: top, w: right - left + 1, h: bottom - top + 1, transparent};
+}
+
+function artCrop(art) {
+  if (art.fields.trim.checked) return art.bounds;
+  return {x: 0, y: 0, w: art.image.naturalWidth, h: art.image.naturalHeight};
+}
+
+function draftSize(w, h) {
+  const scale = Math.min(UNITS_PER_INCH / DPI, 2400 / Math.max(w, h));
+  return {w: Math.max(20, Math.round(w * scale)), h: Math.max(20, Math.round(h * scale))};
+}
+
+function artMarkup(art, example) {
+  const card = document.createElement('article');
+  card.className = 'asset-card';
+  card.innerHTML = [
+    '<div class="asset-top"><img class="asset-thumb" alt="">',
+    '<div><strong class="asset-name"></strong><p class="art-quality"></p></div>',
+    '<button type="button" class="button icon-button remove" aria-label="Remover arte">×</button></div>',
+    '<div class="art-fields">',
+    '<label class="field">Larg. (cm)<input data-field="w" inputmode="decimal" autocomplete="off"></label>',
+    '<label class="field">Alt. (cm)<input data-field="h" inputmode="decimal" autocomplete="off"></label>',
+    '<label class="field">Qtd.<input data-field="qty" inputmode="numeric" autocomplete="off"></label></div>',
+    '<details><summary>Opções da arte</summary><div class="art-options">',
+    '<label><input type="checkbox" data-field="lock" checked> Manter proporção</label>',
+    '<label><input type="checkbox" data-field="trim" checked> Cortar bordas transparentes</label>',
+    '<label><input type="checkbox" data-field="rotate" checked> Permitir giro no encaixe</label>',
+    '</div></details>'
+  ].join('');
+  const fields = Object.fromEntries(Array.from(card.querySelectorAll('[data-field]'),
+    input => [input.dataset.field, input]));
+  art.card = card;
+  art.fields = fields;
+  const name = card.querySelector('.asset-name');
+  name.textContent = art.name;
+  name.title = art.name;
+  card.querySelector('img').src = art.url;
+  fields.w.setAttribute('aria-label', art.name + ' · largura (cm)');
+  fields.h.setAttribute('aria-label', art.name + ' · altura (cm)');
+  fields.qty.setAttribute('aria-label', art.name + ' · quantidade');
+  fields.trim.checked = !example;
+  const crop = artCrop(art);
+  const size = example || draftSize(crop.w, crop.h);
+  fields.w.value = formatCm(size.w);
+  fields.h.value = formatCm(size.h);
+  fields.qty.value = String(example ? example.count : 1);
+
+  fields.w.addEventListener('change', () => changeArt(art, 'w'));
+  fields.h.addEventListener('change', () => changeArt(art, 'h'));
+  fields.qty.addEventListener('change', () => changeArt(art));
+  fields.rotate.addEventListener('change', () => changeArt(art));
+  fields.trim.addEventListener('change', () => changeArt(art, 'w'));
+  fields.lock.addEventListener('change', () => changeArt(art, 'w'));
+  card.querySelector('.remove').setAttribute('aria-label', 'Remover ' + art.name);
+  card.querySelector('.remove').addEventListener('click', () => {
+    state.arts = state.arts.filter(item => item.id !== art.id);
+    art.card.remove();
+    markChanged();
+    URL.revokeObjectURL(art.url);
+    art.image.removeAttribute('src');
+    if (!state.arts.length) ui.pick.focus();
+  });
+  updateQuality(art);
+  return card;
+}
+
+function changeArt(art, axis) {
+  const crop = artCrop(art);
+  if (axis && art.fields.lock.checked) {
+    const size = numberValue(art.fields[axis].value);
+    if (Number.isFinite(size) && size > 0) {
+      const opposite = axis === 'w' ? 'h' : 'w';
+      const target = size * crop[opposite] / crop[axis];
+      art.fields[opposite].value = inputFormat.format(target);
+    }
+  }
+  updateQuality(art);
+  markChanged();
+}
+
+function updateQuality(art) {
+  const status = art.card.querySelector('.art-quality');
+  const w = numberValue(art.fields.w.value) * 100;
+  const h = numberValue(art.fields.h.value) * 100;
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+    status.textContent = 'Confira as medidas.';
+    status.classList.add('warning');
+    return;
+  }
+  const crop = artCrop(art);
+  const dpi = Math.round(Math.min(crop.w * UNITS_PER_INCH / w, crop.h * UNITS_PER_INCH / h));
+  const stretched = Math.abs((w / h) / (crop.w / crop.h) - 1) > 0.012;
+  const facts = [dpi + ' DPI efetivos'];
+  if (dpi < DPI) facts.push('resolução baixa');
+  if (!art.bounds.transparent) facts.push('fundo opaco');
+  if (stretched) facts.push('proporção alterada');
+  status.textContent = facts.join(' · ');
+  status.classList.toggle('warning', dpi < DPI || !art.bounds.transparent || stretched);
+}
+
+async function readImage(file, remaining) {
+  if (!/\.(png|jpe?g|webp)$/i.test(file.name) &&
+      !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    throw new Error('formato aceito apenas em PNG, JPG ou WebP');
+  }
+  if (file.size > MAX_FILE_SIZE) throw new Error('o arquivo ultrapassa 40 MB');
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    try {
+      await image.decode();
+    } catch {
+      throw new Error('não foi possível ler a imagem');
+    }
+    const pixels = image.naturalWidth * image.naturalHeight;
+    if (pixels > MAX_IMAGE_PIXELS) throw new Error('a imagem ultrapassa 32 megapixels');
+    if (pixels > remaining) throw new Error('o conjunto de imagens atingiu o limite de 96 megapixels');
+    const bounds = inspectImage(image);
+    return {id: state.nextId++, image, url, pixels, bounds, name: file.name};
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
+async function importArts(files, examples = []) {
+  let remaining = MAX_TOTAL_PIXELS - state.arts.reduce((sum, art) => sum + art.pixels, 0);
+  const warnings = [];
+  let added = 0;
+  notify('Lendo as imagens no seu aparelho…');
+  for (const [index, file] of Array.from(files).entries()) {
+    if (state.arts.length >= MAX_ARTS) {
+      warnings.push('Cada montagem aceita até ' + MAX_ARTS + ' arquivos.');
+      break;
+    }
+    try {
+      const art = await readImage(file, remaining);
+      const card = artMarkup(art, examples[index]);
+      state.arts.push(art);
+      ui.assetList.append(card);
+      remaining -= art.pixels;
+      added += 1;
+    } catch (error) {
+      warnings.push(file.name + ' — ' + error.message + '.');
+    }
+  }
+  if (added) markChanged();
+  if (warnings.length) {
+    const extra = warnings.length > 2 ? ' Mais ' + (warnings.length - 2) + ' arquivo(s) recusado(s).' : '';
+    notify(warnings.slice(0, 2).join(' ') + extra, 'warn');
+  } else if (added) {
+    notify('Confira as medidas e quantidades antes de montar.');
+  }
+}
+
+function overlaps(a, b, gap = 0) {
+  return a.x + a.w + gap > b.x && b.x + b.w + gap > a.x &&
+    a.y + a.h + gap > b.y && b.y + b.h + gap > a.y;
+}
+
+function contains(a, b) {
+  return a.x <= b.x && a.y <= b.y && a.x + a.w >= b.x + b.w && a.y + a.h >= b.y + b.h;
+}
+
+/* MaxRects mantém retângulos livres que podem se sobrepor, mas exclui toda área já ocupada. */
+function splitFreeRectangles(free, used) {
+  const fragments = [];
+  for (const rect of free) {
+    if (!overlaps(rect, used)) {
+      fragments.push(rect);
+      continue;
+    }
+    const right = rect.x + rect.w;
+    const bottom = rect.y + rect.h;
+    const usedRight = used.x + used.w;
+    const usedBottom = used.y + used.h;
+    if (used.x > rect.x) fragments.push({x: rect.x, y: rect.y, w: used.x - rect.x, h: rect.h});
+    if (usedRight < right) fragments.push({x: usedRight, y: rect.y, w: right - usedRight, h: rect.h});
+    if (used.y > rect.y) fragments.push({x: rect.x, y: rect.y, w: rect.w, h: used.y - rect.y});
+    if (usedBottom < bottom) fragments.push({x: rect.x, y: usedBottom, w: rect.w, h: bottom - usedBottom});
+  }
+  return fragments.filter((candidate, index) => !fragments.some((other, otherIndex) =>
+    otherIndex !== index && contains(other, candidate) &&
+    (other.w !== candidate.w || other.h !== candidate.h || otherIndex < index)
+  ));
+}
+
+function betterScore(candidate, current) {
+  for (let i = 0; i < candidate.length; i += 1) {
+    if (candidate[i] !== current[i]) return candidate[i] < current[i];
+  }
+  return false;
+}
+
+const strategies = [
+  {
+    order: item => item.w * item.h,
+    score: (rect, w, h, bottom) => [Math.max(bottom, rect.y + h), Math.min(rect.w - w, rect.h - h), rect.y, rect.x]
+  },
+  {
+    order: item => Math.max(item.w, item.h),
+    score: (rect, w, h) => [rect.y + h, rect.x, Math.min(rect.w - w, rect.h - h)]
+  },
+  {
+    order: item => item.autoRotate ? Math.min(item.w, item.h) : item.w,
+    score: (rect, w, h) => [Math.min(rect.w - w, rect.h - h), rect.y + h, rect.x]
+  }
+];
+
+function bestPlacement(free, item, gap, bottom, strategy) {
+  const orientations = [{w: item.w, h: item.h, rotated: false}];
+  if (item.autoRotate && item.w !== item.h) orientations.push({w: item.h, h: item.w, rotated: true});
+  let best = null;
+  for (const rect of free) {
+    for (const option of orientations) {
+      const w = option.w + gap;
+      const h = option.h + gap;
+      if (w > rect.w || h > rect.h) continue;
+      const score = strategy.score(rect, w, h, bottom);
+      if (!best || betterScore(score, best.score)) best = {...option, x: rect.x, y: rect.y, score};
+    }
+  }
+  return best;
+}
+
+function tryPacking(film, items, strategy) {
+  const {gap, margin} = film;
+  let free = [{x: margin, y: margin, w: film.w - 2 * margin + gap, h: film.h - 2 * margin + gap}];
+  let bottom = margin;
+  const pieces = [];
+  const missingCounts = new Map();
+  const ordered = items.slice().sort((a, b) => strategy.order(b.spec) - strategy.order(a.spec));
+  for (const item of ordered) {
+    const best = bestPlacement(free, item.spec, gap, bottom, strategy);
+    if (!best) {
+      const name = item.spec.art.name;
+      missingCounts.set(name, (missingCounts.get(name) || 0) + 1);
+      continue;
+    }
+    const {x, y, w, h, rotated} = best;
+    pieces.push({x, y, w, h, rotated, id: item.id, index: item.index, spec: item.spec});
+    bottom = Math.max(bottom, y + h);
+    free = splitFreeRectangles(free, {x, y, w: w + gap, h: h + gap});
+  }
+  return {film, pieces, missing: Array.from(missingCounts), bottom, total: items.length};
+}
+
+function packRoll(film, specs) {
+  const items = specs.flatMap(spec => Array.from({length: spec.count}, (_, index) => ({
+    id: spec.art.id + '-' + index, index, spec
+  })));
+  let best = null;
+  for (const strategy of strategies) {
+    const result = tryPacking(film, items, strategy);
+    const score = [items.length - result.pieces.length, result.bottom];
+    if (!best || betterScore(score, best.score)) best = {result, score};
+  }
+  return best.result;
+}
+
+function assemble(fill = false) {
+  if (state.busy || !state.arts.length || (fill && state.arts.length !== 1)) return;
+  try {
+    const film = readFilm();
+    const specs = readArts(fill);
+    const plan = packRoll(film, specs);
+    let reachedLimit = false;
+    if (fill && plan.pieces.length) {
+      reachedLimit = plan.pieces.length === MAX_COPIES;
+      plan.total = plan.pieces.length;
+      plan.missing = [];
+      specs[0].art.fields.qty.value = String(plan.total);
+    }
+    state.plan = plan;
+    state.selection = null;
+    renderPreview();
+    updateStats();
+    if (plan.missing.length) {
+      const names = plan.missing.slice(0, 3).map(([name, count]) => count + ' × ' + name);
+      const remaining = plan.missing.length > 3 ? ' e outros arquivos' : '';
+      const subject = fill ? 'A arte não cabe nessas medidas. ' : 'Fora do rolo: ' + names.join(', ') + remaining + '. ';
+      notify(subject + 'Ajuste as artes ou as medidas do filme e monte novamente.', 'warn');
+    } else if (reachedLimit) {
+      notify('Foram colocadas ' + MAX_COPIES + ' cópias, o limite por montagem.', 'ok');
+    } else {
+      notify('Rolo montado. Selecione uma estampa para ajustar a posição ou o giro.', 'ok');
+    }
+  } catch (error) {
+    notify(error.message, 'warn');
+  } finally {
+    updateButtons();
+  }
+}
+
+function usedLength(plan) {
+  if (!plan?.pieces.length) return 0;
+  return Math.max(...plan.pieces.map(piece => piece.y + piece.h)) + plan.film.margin;
+}
+
+function exportLength(plan) {
+  return ui.lengthMode.value === 'full' ? plan.film.h : usedLength(plan);
+}
+
+function updateStats() {
+  const plan = state.plan;
+  const length = usedLength(plan);
+  if (!plan || !length) {
+    ui.used.textContent = '—';
+    ui.copies.textContent = plan ? '0 / ' + plan.total : '—';
+    ui.yield.textContent = '—';
+    ui.estimate.textContent = '—';
+    ui.fileCaption.hidden = true;
+    return;
+  }
+  const exported = exportLength(plan);
+  ui.used.textContent = decimalFormat.format(length / 10000) + ' m';
+  ui.copies.textContent = plan.pieces.length + ' / ' + plan.total;
+  const area = plan.pieces.reduce((sum, piece) => sum + piece.w * piece.h, 0);
+  ui.yield.textContent = decimalFormat.format(Math.round(1000 * area / (plan.film.w * exported)) / 10) + '%';
+  ui.yield.title = 'Área dos retângulos das artes dividida pela área do PNG';
+  const price = numberValue(ui.price.value);
+  ui.estimate.textContent = Number.isFinite(price) && !plan.missing.length
+    ? currencyFormat.format(ui.billing.value === 'fixed' ? price : price * exported / 10000)
+    : '—';
+  ui.fileCaption.hidden = Boolean(plan.missing.length);
+  ui.fileCaption.textContent = 'PNG transparente · ' + formatCm(plan.film.w) + ' × ' + formatCm(exported) +
+    ' cm · ' + decimalFormat.format(px(plan.film.w)) + ' × ' + decimalFormat.format(px(exported)) + ' px · 300 DPI';
+}
+
+function drawRulers(film) {
+  ui.rulerX.replaceChildren();
+  ui.rulerY.replaceChildren();
+  const xStep = film.w < 3500 ? 500 : 1000;
+  for (let at = 0; at < film.w; at += xStep) {
+    const mark = document.createElement('span');
+    mark.textContent = at ? formatCm(at) : '0 cm';
+    mark.style.left = (at * state.scale) + 'px';
+    ui.rulerX.append(mark);
+  }
+  for (let at = 1000; at < film.h; at += 1000) {
+    const mark = document.createElement('span');
+    mark.textContent = formatCm(at);
+    mark.style.top = (at * state.scale) + 'px';
+    ui.rulerY.append(mark);
+  }
+}
+
+function paintPiece(node, piece) {
+  const scale = state.scale;
+  node.style.left = (piece.x * scale) + 'px';
+  node.style.top = (piece.y * scale) + 'px';
+  node.style.width = (piece.w * scale) + 'px';
+  node.style.height = (piece.h * scale) + 'px';
+  const frame = node.firstElementChild;
+  frame.style.width = ((piece.rotated ? piece.h : piece.w) * scale) + 'px';
+  frame.style.height = ((piece.rotated ? piece.w : piece.h) * scale) + 'px';
+  frame.style.transform = piece.rotated ? 'translateX(' + (piece.w * scale) + 'px) rotate(90deg)' : '';
+}
+
+function buildPiece(piece) {
+  const label = piece.spec.art.name + ' · cópia ' + (piece.index + 1);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'piece';
+  button.dataset.piece = piece.id;
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  const frame = document.createElement('span');
+  frame.className = 'piece-frame';
+  const img = document.createElement('img');
+  img.src = piece.spec.art.url;
+  img.alt = '';
+  img.draggable = false;
+  const crop = piece.spec.crop;
+  img.style.width = (piece.spec.art.image.naturalWidth / crop.w * 100) + '%';
+  img.style.height = (piece.spec.art.image.naturalHeight / crop.h * 100) + '%';
+  img.style.left = (-crop.x / crop.w * 100) + '%';
+  img.style.top = (-crop.y / crop.h * 100) + '%';
+  frame.append(img);
+  button.append(frame);
+  paintPiece(button, piece);
+  return button;
+}
+
+function renderPreview() {
+  const plan = state.plan;
+  ui.assembly.hidden = !plan?.pieces.length;
+  ui.emptyStage.hidden = !ui.assembly.hidden;
+  ui.roll.replaceChildren();
+  cutLine = null;
+  pieceNodes.clear();
+  if (ui.assembly.hidden) {
+    ui.emptyTitle.textContent = plan ? 'Nenhuma arte coube' : 'Seu rolo aparece aqui';
+    ui.emptyText.textContent = plan ? 'Confira o tamanho das artes e do filme.' : 'Adicione as artes e clique em Montar rolo.';
+    updateSelection();
+    return;
+  }
+
+  const film = plan.film;
+  const available = Math.max(100, Math.min(640, ui.stage.clientWidth - 60));
+  state.scale = available * Number(ui.zoom.value) / film.w;
+  ui.roll.style.width = (film.w * state.scale) + 'px';
+  ui.roll.style.height = (film.h * state.scale) + 'px';
+  ui.roll.classList.toggle('dark', ui.background.value === 'dark');
+  const nodes = document.createDocumentFragment();
+  if (film.margin > 0) {
+    const guide = document.createElement('div');
+    guide.className = 'margin-guide';
+    guide.style.inset = (film.margin * state.scale) + 'px';
+    nodes.append(guide);
+  }
+  cutLine = document.createElement('div');
+  cutLine.className = 'cut-line';
+  cutLine.setAttribute('aria-hidden', 'true');
+  nodes.append(cutLine);
+  for (const piece of plan.pieces) {
+    const node = buildPiece(piece);
+    nodes.append(node);
+    pieceNodes.set(piece.id, node);
+  }
+  ui.roll.append(nodes);
+  drawRulers(film);
+  updateCutLine();
+  updateSelection();
+}
+
+function updateCutLine() {
+  if (!cutLine) return;
+  const length = usedLength(state.plan);
+  cutLine.hidden = ui.lengthMode.value === 'full' || length >= state.plan.film.h;
+  cutLine.style.top = (length * state.scale) + 'px';
+}
+
+function updateSelection() {
+  const selected = state.selection;
+  for (const [id, node] of pieceNodes) {
+    const active = id === selected?.id;
+    node.classList.toggle('selected', active);
+    node.setAttribute('aria-pressed', String(active));
+  }
+  ui.pieceControls.hidden = !selected;
+  ui.pieceFields.disabled = state.busy || !selected;
+  if (!selected) return;
+  ui.selection.textContent = selected.spec.art.name + ' · cópia ' + (selected.index + 1);
+  ui.selection.title = ui.selection.textContent;
+  ui.pieceX.value = formatCm(selected.x);
+  ui.pieceY.value = formatCm(selected.y);
+}
+
+function fitsManual(piece, candidate) {
+  const {w, h, margin, gap} = state.plan.film;
+  if (candidate.x < margin || candidate.y < margin ||
+      candidate.x + candidate.w > w - margin || candidate.y + candidate.h > h - margin) return false;
+  return !state.plan.pieces.some(other => other.id !== piece.id && overlaps(candidate, other, gap));
+}
+
+function applyManual(piece, candidate, report = true) {
+  if (!fitsManual(piece, candidate)) {
+    if (report) notify('Ajuste a posição para manter a margem e a distância entre as estampas.', 'warn');
+    return false;
+  }
+  Object.assign(piece, candidate);
+  paintPiece(pieceNodes.get(piece.id), piece);
+  updateCutLine();
+  updateStats();
+  if (report) notify('Posição atualizada.', 'ok');
+  return true;
+}
+
+function commitCoordinates() {
+  const piece = state.selection;
+  if (!piece || state.busy) return;
+  const x = Math.round(numberValue(ui.pieceX.value) * UNITS_PER_CM);
+  const y = Math.round(numberValue(ui.pieceY.value) * UNITS_PER_CM);
+  if (Number.isFinite(x) && Number.isFinite(y)) {
+    applyManual(piece, {...piece, x, y});
+  } else {
+    notify('Informe coordenadas válidas em centímetros.', 'warn');
+  }
+  updateSelection();
+}
+
+function rotateSelected() {
+  const piece = state.selection;
+  if (!piece || state.busy) return;
+  const film = state.plan.film;
+  const w = piece.h;
+  const h = piece.w;
+  const x = Math.min(piece.x, film.w - film.margin - w);
+  const y = Math.min(piece.y, film.h - film.margin - h);
+  const candidate = {...piece, x, y, w, h, rotated: !piece.rotated};
+  if (applyManual(piece, candidate, false)) {
+    updateSelection();
+    notify('Estampa girada 90°.', 'ok');
+  } else {
+    notify('A estampa precisa de mais espaço para girar. Mova-a primeiro.', 'warn');
+  }
+}
+
+function getPiece(event) {
+  const node = event.target.closest('[data-piece]');
+  if (!node) return null;
+  return state.plan?.pieces.find(piece => piece.id === node.dataset.piece) || null;
+}
+
+ui.roll.addEventListener('click', event => {
+  if (state.busy) return;
+  state.selection = getPiece(event);
+  updateSelection();
+});
+
+ui.roll.addEventListener('pointerdown', event => {
+  if (event.button !== 0 || state.busy || state.drag) return;
+  const piece = getPiece(event);
+  if (!piece) return;
+  state.selection = piece;
+  updateSelection();
+  const node = pieceNodes.get(piece.id);
+  node.setPointerCapture(event.pointerId);
+  state.drag = {
+    id: event.pointerId, node, piece, origin: {...piece}, pointerX: event.clientX, pointerY: event.clientY,
+    scrollX: ui.stage.scrollLeft, scrollY: ui.stage.scrollTop, moved: false, blocked: false
+  };
+});
+
+ui.roll.addEventListener('pointermove', event => {
+  const drag = state.drag;
+  if (drag?.id !== event.pointerId || !state.plan) return;
+  const offsetX = event.clientX - drag.pointerX + ui.stage.scrollLeft - drag.scrollX;
+  const offsetY = event.clientY - drag.pointerY + ui.stage.scrollTop - drag.scrollY;
+  if (!drag.moved && Math.hypot(offsetX, offsetY) < 4) return;
+  drag.moved = true;
+  drag.node.classList.add('dragging');
+  const {w, h, margin} = state.plan.film;
+  const roundToMillimeter = offset => Math.round(offset / state.scale / 10) * 10;
+  const x = Math.min(w - margin - drag.piece.w, Math.max(margin, drag.origin.x + roundToMillimeter(offsetX)));
+  const y = Math.min(h - margin - drag.piece.h, Math.max(margin, drag.origin.y + roundToMillimeter(offsetY)));
+  drag.blocked = !applyManual(drag.piece, {...drag.piece, x, y}, false);
+});
+
+function endDrag(event) {
+  const drag = state.drag;
+  if (drag?.id !== event.pointerId) return;
+  state.drag = null;
+  drag.node.classList.remove('dragging');
+  if (!drag.moved) return;
+  updateSelection();
+  if (drag.blocked) {
+    notify('Posição mantida na última área livre.', 'warn');
+  } else {
+    notify('Posição atualizada.', 'ok');
+  }
+}
+
+ui.roll.addEventListener('pointerup', endDrag);
+ui.roll.addEventListener('pointercancel', endDrag);
+ui.roll.addEventListener('lostpointercapture', endDrag);
+
+ui.roll.addEventListener('keydown', event => {
+  const move = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key];
+  const piece = getPiece(event);
+  if (!move || !piece || state.busy) return;
+  event.preventDefault();
+  state.selection = piece;
+  const step = event.shiftKey ? UNITS_PER_CM : 10;
+  applyManual(piece, {...piece, x: piece.x + move[0] * step, y: piece.y + move[1] * step});
+  updateSelection();
+});
+
+const pngSignature = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10);
+const crcTable = Uint32Array.from({length: 256}, (_, index) => {
+  let value = index;
+  for (let bit = 0; bit < 8; bit += 1) {
+    value = value & 1 ? (value >>> 1) ^ 0xEDB88320 : value >>> 1;
+  }
+  return value;
+});
+
+function pngChunk(type, data) {
+  const bytes = new Uint8Array(data.length + 12);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, data.length);
+  bytes.set(new TextEncoder().encode(type), 4);
+  bytes.set(data, 8);
+  let crc = 0xFFFFFFFF;
+  for (let i = 4; i < bytes.length - 4; i += 1) crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[i]) & 255];
+  view.setUint32(bytes.length - 4, (crc ^ 0xFFFFFFFF) >>> 0);
+  return bytes;
+}
+
+function pngHeader(width, height) {
+  const header = new Uint8Array(13);
+  const headerView = new DataView(header.buffer);
+  headerView.setUint32(0, width);
+  headerView.setUint32(4, height);
+  header[8] = 8;
+  header[9] = 6; // RGBA
+  const density = new Uint8Array(9);
+  const densityView = new DataView(density.buffer);
+  const pixelsPerMeter = Math.round(DPI / 0.0254);
+  densityView.setUint32(0, pixelsPerMeter);
+  densityView.setUint32(4, pixelsPerMeter);
+  density[8] = 1; // unidade pHYs em metros
+  return [
+    pngSignature, pngChunk('IHDR', header), pngChunk('sRGB', Uint8Array.of(0)),
+    pngChunk('pHYs', density)
+  ];
+}
+
+function rasterPiece(piece) {
+  const x = px(piece.x);
+  const y = px(piece.y);
+  return {...piece, x, y, w: px(piece.x + piece.w) - x, h: px(piece.y + piece.h) - y};
+}
+
+function paintTile(context, pieces, left, top, width, height) {
+  context.clearRect(0, 0, width, height);
+  for (const piece of pieces) {
+    context.save();
+    context.translate(piece.x - left, piece.y - top);
+    if (piece.rotated) {
+      context.translate(piece.w, 0);
+      context.rotate(Math.PI / 2);
+    }
+    const crop = piece.spec.crop;
+    const drawW = piece.rotated ? piece.h : piece.w;
+    const drawH = piece.rotated ? piece.w : piece.h;
+    context.drawImage(piece.spec.art.image, crop.x, crop.y, crop.w, crop.h, 0, 0, drawW, drawH);
+    context.restore();
+  }
+  return context.getImageData(0, 0, width, height).data;
+}
+
+function filterBand(band, rows, stride, previous, last) {
+  last.set(band.subarray((rows - 1) * stride + 1));
+  for (let row = rows - 1; row > 0; row -= 1) {
+    const start = row * stride;
+    band[start] = 2; // PNG Up: diferença entre esta linha e a linha anterior
+    for (let col = 1; col < stride; col += 1) {
+      band[start + col] -= band[start - stride + col];
+    }
+  }
+  band[0] = 2;
+  for (let col = 1; col < stride; col += 1) band[col] -= previous[col - 1];
+  previous.set(last);
+}
+
+/* Compõe faixas RGBA pequenas e comprime o fluxo PNG sem criar um canvas do rolo inteiro. */
+async function renderPng(plan, length, progress) {
+  if (typeof CompressionStream !== 'function') {
+    throw new Error('A exportação precisa de um navegador atualizado, como Chrome, Edge ou Firefox.');
+  }
+  const width = px(plan.film.w);
+  const height = px(length);
+  const parts = pngHeader(width, height);
+  const stream = new CompressionStream('deflate');
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
+  const readCompressed = (async () => {
+    try {
+      let entry = await reader.read();
+      while (!entry.done) {
+        parts.push(pngChunk('IDAT', entry.value));
+        entry = await reader.read();
+      }
+      return null;
+    } catch (error) {
+      return error;
+    }
+  })();
+  const canvas = document.createElement('canvas');
+  const tileWidth = Math.min(width, 2048);
+  const bandHeight = Math.min(height, 96);
+  canvas.width = tileWidth;
+  canvas.height = bandHeight;
+  const stride = width * 4 + 1;
+  const previousRow = new Uint8Array(stride - 1);
+  const lastRow = new Uint8Array(stride - 1);
+  const allPieces = plan.pieces.map(rasterPiece);
+
+  try {
+    const context = canvas2D(canvas, {willReadFrequently: true});
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    for (let top = 0; top < height; top += bandHeight) {
+      const rows = Math.min(bandHeight, height - top);
+      const band = new Uint8Array(stride * rows);
+      const active = allPieces.filter(piece => piece.y < top + rows && piece.y + piece.h > top);
+      if (active.length) {
+        for (let left = 0; left < width; left += tileWidth) {
+          const cols = Math.min(tileWidth, width - left);
+          const pieces = active.filter(piece => piece.x < left + cols && piece.x + piece.w > left);
+          if (!pieces.length) continue;
+          const rgba = paintTile(context, pieces, left, top, cols, rows);
+          for (let row = 0; row < rows; row += 1) {
+            band.set(rgba.subarray(row * cols * 4, (row + 1) * cols * 4), row * stride + 1 + left * 4);
+          }
+        }
+        filterBand(band, rows, stride, previousRow, lastRow);
+      } else {
+        previousRow.fill(0);
+      }
+      await writer.write(band);
+      if ((top / bandHeight) % 8 === 0) {
+        progress(Math.round(100 * (top + rows) / height));
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    await writer.close();
+    const error = await readCompressed;
+    if (error) throw error;
+  } catch (error) {
+    await writer.abort(error).catch(() => {});
+    await readCompressed;
+    throw error;
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+  parts.push(pngChunk('IEND', new Uint8Array(0)));
+  return new Blob(parts, {type: 'image/png'});
+}
+
+async function downloadRoll() {
+  const plan = state.plan;
+  if (state.busy || !plan?.pieces.length || plan.missing.length) return;
+  const length = exportLength(plan);
+  setBusy(true);
+  ui.download.textContent = 'Gerando PNG…';
+  notify('Preparando o PNG em 300 DPI…');
+  try {
+    const blob = await renderPng(plan, length, percent => notify('Gerando PNG em 300 DPI · ' + percent + '%'));
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'Ste-Artts-DTF-' + formatCm(plan.film.w) + 'x' + formatCm(length) + 'cm-300dpi.png';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    notify('PNG gerado. Confira as dimensões ao abrir no programa de impressão.', 'ok');
+  } catch (error) {
+    notify('Falha ao exportar. ' + error.message, 'warn');
+  } finally {
+    ui.download.textContent = 'Baixar PNG';
+    setBusy(false);
+  }
+}
+
+function canvasPng(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(blob => {
+      if (blob) resolve(blob);
+      else reject(new Error('Não foi possível preparar a arte de exemplo.'));
+    }, 'image/png');
+  });
+}
+
+const samples = [
+  {name: 'Tempo de florescer', lines: ['tempo de', 'florescer'], w: 2000, h: 2600, count: 2,
+    color: '#8c4353', petal: '#d88a96', leaves: '#758166'},
+  {name: 'Sol à janela', lines: ['sol à', 'janela'], w: 2200, h: 2800, count: 2,
+    color: '#774c25', petal: '#e2a54d', leaves: '#8f9561'},
+  {name: 'Cultive calma', lines: ['cultive', 'calma'], w: 2400, h: 3000, count: 2,
+    color: '#355a4c', petal: '#a8b285', leaves: '#557761'}
+];
+
+function ellipse(context, x, y, w, h, angle, color) {
+  context.beginPath();
+  context.ellipse(x, y, w, h, angle, 0, Math.PI * 2);
+  context.fillStyle = color;
+  context.fill();
+}
+
+async function makeSample(sample, index) {
+  const canvas = document.createElement('canvas');
+  canvas.width = px(sample.w);
+  canvas.height = px(sample.h);
+  const ctx = canvas2D(canvas);
+  ctx.scale(canvas.width / 420, canvas.height / 530);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = sample.color;
+  ctx.beginPath();
+  if (index === 1) {
+    ctx.ellipse(210, 262, 152, 203, 0, 0, Math.PI * 2);
+  } else {
+    ctx.roundRect(52, 43, 316, 444, index === 0 ? 142 : 16);
+  }
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(173, 305);
+  ctx.bezierCurveTo(218, 257, 195, 201, 232, 150);
+  ctx.stroke();
+  ellipse(ctx, 180, 249, 28, 10, 0.55, sample.leaves);
+  ellipse(ctx, 218, 235, 30, 9, -0.45, sample.leaves);
+  ellipse(ctx, 206, 197, 22, 8, 0.55, sample.leaves);
+  for (let petal = 0; petal < 5 + index; petal += 1) {
+    const angle = petal * 2 * Math.PI / (5 + index);
+    ellipse(ctx, 232 + 28 * Math.cos(angle), 150 + 28 * Math.sin(angle), 23, 11, angle, sample.petal);
+  }
+  ellipse(ctx, 232, 150, 10, 10, 0, sample.color);
+  ctx.fillStyle = sample.color;
+  ctx.textAlign = 'center';
+  ctx.font = 'italic 51px Georgia, serif';
+  ctx.fillText(sample.lines[0], 210, 369);
+  ctx.font = '58px Georgia, serif';
+  ctx.fillText(sample.lines[1], 210, 425);
+  try {
+    return new File([await canvasPng(canvas)], sample.name + '.png', {type: 'image/png'});
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+}
+
+async function loadSamples() {
+  if (state.busy || state.arts.length) return;
+  setBusy(true);
+  notify('Preparando as artes de exemplo…');
+  try {
+    const files = [];
+    for (const [index, sample] of samples.entries()) files.push(await makeSample(sample, index));
+    await importArts(files, samples);
+  } catch (error) {
+    notify(error.message, 'warn');
+  } finally {
+    setBusy(false);
+  }
+}
+
+async function onFiles(files) {
+  if (state.busy || !files.length) return;
+  setBusy(true);
+  try {
+    await importArts(files);
+  } finally {
+    setBusy(false);
+  }
+}
+
+for (const field of [ui.filmWidth, ui.filmLength, ui.gap, ui.margin]) {
+  field.addEventListener('change', () => {
+    updatePresets();
+    markChanged();
+  });
+}
+for (const button of presetButtons) {
+  button.addEventListener('click', () => {
+    ui.filmWidth.value = button.dataset.width;
+    ui.filmLength.value = button.dataset.length;
+    updatePresets();
+    markChanged();
+  });
+}
+
+ui.pick.addEventListener('click', () => ui.files.click());
+ui.files.addEventListener('change', () => {
+  const files = Array.from(ui.files.files);
+  ui.files.value = '';
+  void onFiles(files);
+});
+ui.pick.addEventListener('dragover', event => {
+  event.preventDefault();
+  if (!state.busy) ui.pick.classList.add('drag-over');
+});
+ui.pick.addEventListener('dragleave', () => ui.pick.classList.remove('drag-over'));
+ui.pick.addEventListener('drop', event => {
+  event.preventDefault();
+  ui.pick.classList.remove('drag-over');
+  void onFiles(event.dataTransfer.files);
+});
+ui.demo.addEventListener('click', loadSamples);
+ui.pack.addEventListener('click', () => assemble());
+ui.fill.addEventListener('click', () => assemble(true));
+ui.download.addEventListener('click', downloadRoll);
+ui.rotatePiece.addEventListener('click', rotateSelected);
+ui.pieceX.addEventListener('change', commitCoordinates);
+ui.pieceY.addEventListener('change', commitCoordinates);
+ui.background.addEventListener('change', () => ui.roll.classList.toggle('dark', ui.background.value === 'dark'));
+ui.zoom.addEventListener('change', renderPreview);
+ui.lengthMode.addEventListener('change', () => {
+  updateCutLine();
+  updateStats();
+});
+ui.billing.addEventListener('change', () => {
+  ui.priceLabel.querySelector('span').textContent = ui.billing.value === 'fixed' ? 'Valor do rolo (R$)' : 'Valor por metro (R$)';
+  updateStats();
+});
+ui.price.addEventListener('input', updateStats);
+
+let lastStageWidth = ui.stage.clientWidth;
+const resize = new ResizeObserver(() => {
+  const width = ui.stage.clientWidth;
+  if (width !== lastStageWidth && !state.drag) {
+    lastStageWidth = width;
+    if (state.plan?.pieces.length) renderPreview();
+  }
+});
+resize.observe(ui.stage);
+updateButtons();
+  </script>
+</body>
+</html>
