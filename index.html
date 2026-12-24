@@ -117,8 +117,15 @@
     .stat + .stat { border-left: 1px solid var(--line); }
     dt { color: var(--quiet); font-size: .78rem; font-weight: 610; }
     dd { margin: 1px 0 0; font-size: clamp(.93rem, 1.65vw, 1.16rem); font-weight: 700; letter-spacing: -.028em; overflow-wrap: anywhere; }
+    .stat-detail { display: block; color: var(--quiet); font: 500 .73rem/1.35 var(--sans); letter-spacing: normal; }
     .stage-tools { padding: 8px 14px; }
     .stage-tools > p { color: var(--quiet); font-size: .84rem; }
+    .order-summary {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px;
+      padding: 8px 14px; border-top: 1px solid var(--line);
+    }
+    .order-summary p { color: var(--quiet); font-size: .83rem; }
+    .roll-field { flex: 0 1 160px; }
     .view-tools { display: flex; align-items: center; gap: 7px; }
     .stage-tools select { width: auto; min-height: 34px; font-size: .82rem; font-weight: 640; }
     .stage {
@@ -152,6 +159,7 @@
     }
     .piece:hover, .piece.selected { outline: 2px solid #985062; z-index: 3; }
     .roll.contour .piece:not(.selected):not(:focus-visible) { outline: none; }
+    .roll.contour .piece { overflow: hidden; }
     .piece:focus-visible { outline: 2px solid #926018; outline-offset: 2px; z-index: 3; }
     .piece.dragging { cursor: grabbing; z-index: 4; }
     .piece-frame { display: block; position: absolute; inset: 0 auto auto 0; transform-origin: top left; overflow: hidden; pointer-events: none; }
@@ -172,6 +180,7 @@
       padding: 9px 14px; border-bottom: 1px solid var(--line);
     }
     .piece-controls strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+    .rotate-actions { display: flex; flex-wrap: wrap; gap: 5px; }
     .download-bar { padding: 12px 14px; min-height: 65px; }
     .notice { font-size: .86rem; color: var(--quiet); overflow-wrap: anywhere; }
     .notice.warn { color: #783d10; }
@@ -238,12 +247,18 @@
             </div>
             <label class="field full">Modo de encaixe
               <select id="nestMode">
-                <option value="auto">Automático (compara os modos)</option>
+                <option value="auto">Automático (máximo por rolo)</option>
                 <option value="contour">Por contorno da arte</option>
                 <option value="boxes">Por retângulos</option>
               </select>
             </label>
-            <label class="field full">Comprimento do PNG
+            <label class="field full">Ângulos no encaixe
+              <select id="angleStep">
+                <option value="15">Testar giros de 15° em 15°</option>
+                <option value="90">Só giros de 90°</option>
+              </select>
+            </label>
+            <label class="field full">Comprimento de cada PNG
               <select id="lengthMode">
                 <option value="used">Só a área usada</option>
                 <option value="full">Rolo inteiro</option>
@@ -285,11 +300,17 @@
           <h2 id="previewTitle">Prévia do rolo</h2>
           <button class="button primary" type="button" id="pack" disabled>Montar rolo</button>
         </div>
+        <div id="orderSummary" class="order-summary" hidden>
+          <p id="orderStatus"></p>
+          <label class="field roll-field" id="rollField" hidden>Rolo da prévia
+            <select id="rollPicker"></select>
+          </label>
+        </div>
         <dl class="stats">
-          <div class="stat"><dt>Metragem usada</dt><dd id="used">—</dd></div>
+          <div class="stat"><dt>Metragem usada</dt><dd><span id="used">—</span><span id="lengthShare" class="stat-detail" hidden></span></dd></div>
           <div class="stat"><dt>Cópias no rolo</dt><dd id="copies">—</dd></div>
-          <div class="stat"><dt>Área impressa</dt><dd id="yield" title="Estimativa da área visível das artes em relação à área do PNG">—</dd></div>
-          <div class="stat"><dt>Custo estimado</dt><dd id="estimate">—</dd></div>
+          <div class="stat"><dt>Área impressa (est.)</dt><dd id="yield" title="Estimativa da área visível das artes em relação à área do PNG">—</dd></div>
+          <div class="stat"><dt>Custo deste rolo</dt><dd id="estimate">—</dd></div>
         </dl>
         <p id="comparison" class="comparison" hidden></p>
         <div class="stage-tools">
@@ -300,7 +321,8 @@
               <option value="dark">Fundo escuro</option>
             </select>
             <select id="zoom" aria-label="Zoom da prévia">
-              <option value="1">Ajustar</option>
+              <option value="full">Ver rolo inteiro</option>
+              <option value="1">Ajustar à largura</option>
               <option value="1.25">125%</option>
               <option value="1.5">150%</option>
             </select>
@@ -323,7 +345,10 @@
             <strong id="selection"></strong>
             <label class="field">X (cm)<input id="pieceX" inputmode="decimal" autocomplete="off"></label>
             <label class="field">Y (cm)<input id="pieceY" inputmode="decimal" autocomplete="off"></label>
-            <button class="button" id="rotatePiece" type="button">Girar 90°</button>
+            <div class="rotate-actions">
+              <button class="button" id="rotateFine" type="button" hidden>Girar 15°</button>
+              <button class="button" id="rotatePiece" type="button">Girar 90°</button>
+            </div>
           </div>
         </fieldset>
         <div class="download-bar">
@@ -351,15 +376,19 @@ const inputFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 2, us
 const currencyFormat = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 const ids = [
   'filmFields', 'artFields', 'filmWidth', 'filmLength', 'gap', 'margin',
-  'lengthMode', 'nestMode', 'billing', 'priceLabel', 'price', 'files', 'pick', 'assetList',
-  'assetCount', 'demo', 'fill', 'pack', 'used', 'copies', 'yield', 'estimate', 'comparison',
+  'lengthMode', 'nestMode', 'angleStep', 'billing', 'priceLabel', 'price', 'files', 'pick', 'assetList',
+  'assetCount', 'demo', 'fill', 'pack', 'used', 'lengthShare', 'copies', 'yield', 'estimate', 'comparison',
+  'orderSummary', 'orderStatus', 'rollField', 'rollPicker',
   'stage', 'assembly', 'emptyStage', 'emptyTitle', 'emptyText', 'rulerX',
   'rulerY', 'roll', 'background', 'zoom', 'pieceFields', 'pieceControls',
-  'selection', 'pieceX', 'pieceY', 'rotatePiece', 'notice', 'download', 'fileCaption'
+  'selection', 'pieceX', 'pieceY', 'rotatePiece', 'rotateFine', 'notice', 'download', 'fileCaption'
 ];
 const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
 const presetButtons = Array.from(document.querySelectorAll('[data-width]'));
-const state = {arts: [], plan: null, selection: null, busy: false, scale: 1, drag: null, manualBoard: null, nextId: 1};
+const state = {
+  arts: [], job: null, plan: null, rollIndex: 0,
+  selection: null, busy: false, scale: 1, drag: null, manualBoard: null, nextId: 1
+};
 const pieceNodes = new Map();
 let cutLine = null;
 
@@ -417,23 +446,27 @@ function updateButtons() {
   const hasArts = state.arts.length > 0;
   const hasSelection = Boolean(state.selection);
   ui.filmFields.disabled = state.busy;
+  ui.angleStep.disabled = ui.nestMode.value === 'boxes';
   ui.artFields.disabled = state.busy;
   ui.pieceFields.disabled = state.busy || !hasSelection;
   ui.pack.disabled = state.busy || !hasArts;
-  ui.pack.textContent = state.plan ? 'Remontar rolo' : 'Montar rolo';
+  ui.pack.textContent = state.job ? 'Remontar rolo' : 'Montar rolo';
   ui.demo.hidden = hasArts;
   ui.fill.hidden = state.arts.length !== 1;
-  ui.download.disabled = state.busy || !state.plan?.pieces.length || state.plan.missing.length > 0;
+  ui.download.disabled = state.busy || !state.plan?.pieces.length || Boolean(state.job?.missing.length);
+  ui.rollPicker.disabled = state.busy;
   ui.assetCount.textContent = hasArts ? state.arts.length + (state.arts.length === 1 ? ' arquivo' : ' arquivos') : '';
 }
 
 function markChanged() {
-  if (state.plan) {
+  if (state.job) {
+    state.job = null;
     state.plan = null;
     state.selection = null;
     state.drag = null;
     state.manualBoard = null;
     renderPreview();
+    updateRollPicker();
     updateStats();
     notify('Configuração alterada. Monte o rolo novamente.');
   }
@@ -530,7 +563,7 @@ function artMarkup(art, example) {
     '<label class="field">Qtd.<input data-field="qty" inputmode="numeric" autocomplete="off"></label></div>',
     '<details><summary>Opções da arte</summary><div class="art-options">',
     '<label><input type="checkbox" data-field="lock" checked> Manter proporção</label>',
-    '<label><input type="checkbox" data-field="trim" checked> Cortar bordas transparentes</label>',
+    '<label><input type="checkbox" data-field="trim" checked> Medir só a área visível</label>',
     '<label><input type="checkbox" data-field="rotate" checked> Permitir giro no encaixe</label>',
     '</div></details>'
   ].join('');
@@ -716,8 +749,8 @@ const strategies = [
 ];
 
 function bestPlacement(free, item, gap, bottom, strategy) {
-  const orientations = [{w: item.w, h: item.h, rotation: 0}];
-  if (item.autoRotate && item.w !== item.h) orientations.push({w: item.h, h: item.w, rotation: 1});
+  const orientations = [{w: item.w, h: item.h, angle: 0}];
+  if (item.autoRotate && item.w !== item.h) orientations.push({w: item.h, h: item.w, angle: 90});
   let best = null;
   for (const rect of free) {
     for (const option of orientations) {
@@ -737,24 +770,25 @@ function tryPacking(film, items, strategy) {
   let bottom = margin;
   const pieces = [];
   const missingCounts = new Map();
+  const exhausted = new Set();
   const ordered = items.slice().sort((a, b) => strategy.order(b.spec) - strategy.order(a.spec));
   for (const item of ordered) {
-    const best = bestPlacement(free, item.spec, gap, bottom, strategy);
+    const best = exhausted.has(item.spec) ? null : bestPlacement(free, item.spec, gap, bottom, strategy);
     if (!best) {
+      exhausted.add(item.spec);
       const name = item.spec.art.name;
       missingCounts.set(name, (missingCounts.get(name) || 0) + 1);
       continue;
     }
-    const {x, y, w, h, rotation} = best;
-    pieces.push({x, y, w, h, rotation, id: item.id, index: item.index, spec: item.spec});
+    const {x, y, w, h, angle} = best;
+    pieces.push({x, y, w, h, angle, id: item.id, index: item.index, spec: item.spec});
     bottom = Math.max(bottom, y + h);
     free = splitFreeRectangles(free, {x, y, w: w + gap, h: h + gap});
   }
   return {film, mode: 'boxes', pieces, missing: Array.from(missingCounts), bottom, total: items.length};
 }
 
-function packRoll(film, specs) {
-  const items = expandCopies(specs);
+function packRoll(film, items) {
   let best = null;
   for (const strategy of strategies) {
     const result = tryPacking(film, items, strategy);
@@ -764,10 +798,12 @@ function packRoll(film, specs) {
   return best.result;
 }
 
-/* Cada célula cobre 12 pixels da saída (~1 mm). Qualquer pixel visível ocupa
+/* Cada célula cobre 6 pixels da saída (~0,5 mm). Qualquer pixel visível ocupa
    a célula inteira, inclusive traços finos e pixels semitransparentes. */
-const CONTOUR_CELL = 12;
-const CONTOUR_SEARCH_LIMIT = 10_000_000;
+const CONTOUR_CELL = 6;
+const CONTOUR_SEARCH_LIMIT = 16_000_000;
+const ANGLE_SEARCH_LIMIT = 72_000_000;
+const RIGHT_ANGLES = [0, 90, 180, 270];
 
 function unitsFromPixels(pixels) {
   return pixels * UNITS_PER_INCH / DPI;
@@ -797,6 +833,26 @@ function contourLimits(grid, w, h) {
     x: Math.floor((grid.w - w) / CONTOUR_CELL),
     y: Math.floor((grid.h - h) / CONTOUR_CELL)
   };
+}
+
+function rotationGeometry(artW, artH, angle) {
+  const radians = angle * Math.PI / 180;
+  const quarter = angle / 90;
+  const cos = Number.isInteger(quarter) ? [1, 0, -1, 0][quarter] : Math.cos(radians);
+  const sin = Number.isInteger(quarter) ? [0, 1, 0, -1][quarter] : Math.sin(radians);
+  const x = -(Math.min(0, artW * cos) + Math.min(0, -artH * sin));
+  const y = -(Math.min(0, artW * sin) + Math.min(0, artH * cos));
+  return {
+    artW, artH, angle,
+    w: Math.ceil(Math.abs(artW * cos) + Math.abs(artH * sin) - 1e-9),
+    h: Math.ceil(Math.abs(artW * sin) + Math.abs(artH * cos) - 1e-9),
+    matrix: [cos, sin, -sin, cos, x, y]
+  };
+}
+
+function boxGeometry(piece) {
+  const sideways = piece.angle % 180 !== 0;
+  return rotationGeometry(sideways ? piece.h : piece.w, sideways ? piece.w : piece.h, piece.angle);
 }
 
 /* Particiona os pixels nos limites da malha vista dos dois lados do eixo.
@@ -838,45 +894,55 @@ function mergeSpans(spans) {
   return merged;
 }
 
-function maskFromCells(cells, w, h, rotation, grid) {
-  const cols = Math.ceil(w / CONTOUR_CELL);
-  const rows = Math.ceil(h / CONTOUR_CELL);
+function maskFromCells(cells, geometry, grid, bounds = null) {
+  const cols = Math.ceil(geometry.w / CONTOUR_CELL);
+  const rows = Math.ceil(geometry.h / CONTOUR_CELL);
+  const left = bounds?.left ?? 0;
+  const top = bounds?.top ?? 0;
+  const right = bounds?.right ?? cols;
+  const bottom = bounds?.bottom ?? rows;
+  const w = Math.min(geometry.w, right * CONTOUR_CELL) - left * CONTOUR_CELL;
+  const h = Math.min(geometry.h, bottom * CONTOUR_CELL) - top * CONTOUR_CELL;
+  const matrix = geometry.matrix.slice();
+  matrix[4] -= left * CONTOUR_CELL;
+  matrix[5] -= top * CONTOUR_CELL;
   const lines = [];
   const scanOrder = [];
-  const halo = Array.from({length: rows + 2 * grid.pad}, () => []);
+  const halo = Array.from({length: bottom - top + 2 * grid.pad}, () => []);
   let solid = true;
-  for (let y = 0; y < rows; y += 1) {
+  for (let y = top; y < bottom; y += 1) {
     const line = [];
     let occupied = 0;
-    for (let x = 0; x < cols;) {
+    for (let x = left; x < right;) {
       if (!cells[y * cols + x]) {
         x += 1;
         continue;
       }
       const start = x;
-      do { x += 1; } while (x < cols && cells[y * cols + x]);
-      line.push(start, x);
+      do { x += 1; } while (x < right && cells[y * cols + x]);
+      line.push(start - left, x - left);
       occupied += x - start;
-      for (const {dy, dx} of grid.clearance) halo[y + grid.pad + dy].push([start - dx, x + dx]);
+      for (const {dy, dx} of grid.clearance) halo[y - top + grid.pad + dy].push([start - left - dx, x - left + dx]);
     }
     lines.push(line);
-    if (occupied) scanOrder.push({y, occupied});
-    if (occupied !== cols) solid = false;
+    if (occupied) scanOrder.push({y: y - top, occupied});
+    if (occupied !== right - left) solid = false;
   }
-  scanOrder.sort((a, b) => b.occupied - a.occupied || Math.abs(a.y - rows / 2) - Math.abs(b.y - rows / 2));
+  const center = (bottom - top) / 2;
+  scanOrder.sort((a, b) => b.occupied - a.occupied || Math.abs(a.y - center) - Math.abs(b.y - center));
   return {
-    rotation, w, h, solid, lines, scan: scanOrder.map(row => row.y),
+    ...geometry, matrix, w, h, solid, lines, scan: scanOrder.map(row => row.y),
     halo: halo.map(mergeSpans), limits: contourLimits(grid, w, h)
   };
 }
 
-async function makeContourMasks(spec, grid) {
+async function makeRightAngleMasks(spec, grid) {
   const w = px(spec.w);
   const h = px(spec.h);
   const cols = Math.ceil(w / CONTOUR_CELL);
   const rows = Math.ceil(h / CONTOUR_CELL);
   const masks = Array.from({length: 4}, () => new Uint8Array(cols * rows));
-  const unrotated = {spec, x: 0, y: 0, w, h, rotation: 0};
+  const unrotated = {spec, x: 0, y: 0, w, h, angle: 0};
   const tileW = Math.min(w, CONTOUR_CELL * 128);
   const tileH = Math.min(h, CONTOUR_CELL * 16);
   const canvas = document.createElement('canvas');
@@ -913,7 +979,78 @@ async function makeContourMasks(spec, grid) {
     canvas.width = 1;
     canvas.height = 1;
   }
-  return masks.map((cells, rotation) => maskFromCells(cells, rotation % 2 ? h : w, rotation % 2 ? w : h, rotation, grid));
+  return masks.map((cells, index) => maskFromCells(cells, rotationGeometry(w, h, RIGHT_ANGLES[index]), grid));
+}
+
+function angleCanFit(original, geometry, grid) {
+  if (geometry.w <= grid.w && geometry.h <= grid.h) return true;
+  const [a, b, c, d] = geometry.matrix;
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (const row of original.scan) {
+    const line = original.lines[row];
+    const y = (row + 0.5) * CONTOUR_CELL;
+    for (const edge of [line[0] + 0.5, line[line.length - 1] - 0.5]) {
+      const x = edge * CONTOUR_CELL;
+      const rx = a * x + c * y;
+      const ry = b * x + d * y;
+      left = Math.min(left, rx); right = Math.max(right, rx);
+      top = Math.min(top, ry); bottom = Math.max(bottom, ry);
+    }
+  }
+  const tolerance = 3 * CONTOUR_CELL;
+  return right - left - tolerance <= grid.w && bottom - top - tolerance <= grid.h;
+}
+
+/* A máscara inclinada usa o mesmo tamanho e a mesma transformação do PNG final. */
+async function makeTiltMask(spec, geometry, grid) {
+  const {w, h, angle} = geometry;
+  const cols = Math.ceil(w / CONTOUR_CELL);
+  const rows = Math.ceil(h / CONTOUR_CELL);
+  const cells = new Uint8Array(cols * rows);
+  const rotated = {spec, x: 0, y: 0, w, h, angle, mask: geometry};
+  const tileW = Math.min(w, CONTOUR_CELL * 256);
+  const tileH = Math.min(h, CONTOUR_CELL * 32);
+  const bounds = {left: cols, right: 0, top: rows, bottom: 0};
+  const canvas = document.createElement('canvas');
+  canvas.width = tileW;
+  canvas.height = tileH;
+  let lastPause = performance.now();
+
+  try {
+    const ctx = canvas2D(canvas, {willReadFrequently: true});
+    ctx.imageSmoothingQuality = 'high';
+    for (let top = 0; top < h; top += tileH) {
+      const height = Math.min(tileH, h - top);
+      for (let left = 0; left < w; left += tileW) {
+        const width = Math.min(tileW, w - left);
+        const rgba = paintTile(ctx, [rotated], left, top, width, height);
+        for (let y = 0; y < height; y += CONTOUR_CELL) {
+          const ys = {start: y, end: Math.min(y + CONTOUR_CELL, height)};
+          const row = (top + y) / CONTOUR_CELL;
+          for (let x = 0; x < width; x += CONTOUR_CELL) {
+            const xs = {start: x, end: Math.min(x + CONTOUR_CELL, width)};
+            if (!groupHasImage(rgba, width * 4, xs, ys)) continue;
+            const col = (left + x) / CONTOUR_CELL;
+            cells[row * cols + col] = 1;
+            bounds.left = Math.min(bounds.left, col);
+            bounds.right = Math.max(bounds.right, col + 1);
+            bounds.top = Math.min(bounds.top, row);
+            bounds.bottom = Math.max(bounds.bottom, row + 1);
+          }
+        }
+      }
+      if (performance.now() - lastPause > 30) {
+        await yieldToPage();
+        lastPause = performance.now();
+      }
+    }
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+  if (!bounds.right) return null;
+  const mask = maskFromCells(cells, geometry, grid, bounds);
+  return mask.limits.x < 0 || mask.limits.y < 0 ? null : mask;
 }
 
 function emptyContourBoard(grid) {
@@ -951,29 +1088,46 @@ function firstSpanAfter(line, x) {
   return start * 2;
 }
 
+function lastSpanBefore(line, x) {
+  let start = 0;
+  let end = line.length / 2;
+  while (start < end) {
+    const middle = (start + end) >>> 1;
+    if (line[middle * 2] < x) start = middle + 1;
+    else end = middle;
+  }
+  return (start - 1) * 2;
+}
+
 /* Um conflito com um segmento já ocupado permite saltar todas as
    posições X que manteriam esse mesmo conflito. */
-function contourJump(board, mask, x, y, budget) {
+function contourJump(board, mask, x, y, budget, fromRight = false) {
   for (const dy of mask.scan) {
     if (budget && --budget.left < 0) return Infinity;
     const occupied = board.lines[y + dy];
     if (!occupied.length) continue;
     const row = mask.lines[dy];
     for (let i = 0; i < row.length; i += 2) {
-      const at = firstSpanAfter(occupied, x + row[i]);
-      if (at < occupied.length && occupied[at] < x + row[i + 1]) return occupied[at + 1] - row[i];
+      if (fromRight) {
+        const at = lastSpanBefore(occupied, x + row[i + 1]);
+        if (at >= 0 && occupied[at + 1] > x + row[i]) return occupied[at] - row[i + 1];
+      } else {
+        const at = firstSpanAfter(occupied, x + row[i]);
+        if (at < occupied.length && occupied[at] < x + row[i + 1]) return occupied[at + 1] - row[i];
+      }
     }
   }
   return x;
 }
 
-async function placeContour(board, mask, cursor, ceiling, budget, clock) {
+async function placeContour(board, mask, cursor, ceiling, budget, clock, fromRight) {
   const upper = Math.floor((ceiling - mask.h) / CONTOUR_CELL);
   const end = Math.min(mask.limits.y, upper, board.clearAt);
-  for (; cursor.y <= end; cursor.y += 1, cursor.x = 0) {
+  const edge = fromRight ? mask.limits.x : 0;
+  for (; cursor.y <= end; cursor.y += 1, cursor.x = edge) {
     let x = cursor.x;
-    while (x <= mask.limits.x) {
-      const jump = contourJump(board, mask, x, cursor.y, budget);
+    while (x >= 0 && x <= mask.limits.x) {
+      const jump = contourJump(board, mask, x, cursor.y, budget, fromRight);
       if (jump === x) {
         cursor.x = x;
         return {gx: x, gy: cursor.y, mask};
@@ -991,18 +1145,19 @@ async function placeContour(board, mask, cursor, ceiling, budget, clock) {
 
 function contourPose(piece, grid, mask, gx, gy) {
   return {
-    ...piece, mask, gx, gy, rotation: mask.rotation,
+    ...piece, mask, gx, gy, angle: mask.angle,
     x: unitsFromPixels(grid.origin + gx * CONTOUR_CELL),
     y: unitsFromPixels(grid.origin + gy * CONTOUR_CELL),
     w: unitsFromPixels(mask.w), h: unitsFromPixels(mask.h)
   };
 }
 
-function usableRotations(spec) {
-  const masks = spec.masks || [];
-  if (!spec.autoRotate) return masks.slice(0, 1);
-  if (masks.every(mask => mask.solid)) return masks.slice(0, spec.w === spec.h ? 1 : 2);
-  return masks;
+function usableRotations(spec, angles) {
+  if (!spec.autoRotate) return [spec.masks.get(0)];
+  if (angles === 'all') return spec.tilts;
+  if (angles === 'diagonal') return spec.diagonals;
+  if (angles === 'thirty') return spec.thirty;
+  return spec.rightAngles;
 }
 
 function expandCopies(specs) {
@@ -1011,32 +1166,40 @@ function expandCopies(specs) {
   })));
 }
 
-async function packContours(film, grid, specs, compare) {
-  const items = expandCopies(specs.slice().sort(compare));
-  const pieces = [];
+async function packContours(film, grid, items, alignment, keep = [], angles = 'right') {
+  const pieces = keep.slice();
+  const pinned = new Set(keep.map(piece => piece.id));
   const missing = new Map();
   const board = emptyContourBoard(grid);
-  const cursors = new Map();
-  const budget = {left: CONTOUR_SEARCH_LIMIT};
+  for (const piece of keep) addContour(board, grid, piece);
+  const cursors = [new Map(), new Map()];
+  const exhausted = new Set();
+  const budget = {left: angles === 'right' ? CONTOUR_SEARCH_LIMIT : ANGLE_SEARCH_LIMIT};
   const clock = {last: performance.now()};
 
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
+    if (pinned.has(item.id)) continue;
     let best = null;
-    for (const mask of usableRotations(item.spec)) {
+    const outline = item.spec.outline;
+    const fromRight = alignment === 'right' || (alignment === 'alternate' && index % 2 === 1);
+    const cache = cursors[Number(fromRight)];
+    const rotations = outline && !exhausted.has(item.spec) ? usableRotations(outline, angles) : [];
+    for (const mask of rotations) {
       if (!mask.scan.length || mask.limits.x < 0 || mask.limits.y < 0 || budget.left < 0) continue;
-      if (!cursors.has(mask)) cursors.set(mask, {x: 0, y: 0});
+      if (!cache.has(mask)) cache.set(mask, {x: fromRight ? mask.limits.x : 0, y: 0});
       const ceiling = best ? best.score[0] : Infinity;
-      const match = await placeContour(board, mask, cursors.get(mask), ceiling, budget, clock);
+      const match = await placeContour(board, mask, cache.get(mask), ceiling, budget, clock, fromRight);
       if (!match) continue;
       const bottom = match.gy * CONTOUR_CELL + mask.h;
-      const score = [Math.max(board.bottom, bottom), bottom, match.gx, match.gy, mask.rotation];
+      const score = [Math.max(board.bottom, bottom), bottom, fromRight ? -match.gx : match.gx, match.gy, mask.angle];
       if (!best || betterScore(score, best.score)) best = {...match, score};
     }
     if (best) {
-      const piece = contourPose(item, grid, best.mask, best.gx, best.gy);
+      const piece = contourPose({...item, spec: outline}, grid, best.mask, best.gx, best.gy);
       addContour(board, grid, piece);
       pieces.push(piece);
     } else {
+      exhausted.add(item.spec);
       const name = item.spec.art.name;
       missing.set(name, (missing.get(name) || 0) + 1);
     }
@@ -1048,47 +1211,232 @@ async function packContours(film, grid, specs, compare) {
   return {film, grid, mode: 'contour', pieces, missing: Array.from(missing), total: items.length};
 }
 
+function inkArea(spec) {
+  return spec.printedArea ?? spec.w * spec.h * spec.art.bounds.visiblePixels / (spec.crop.w * spec.crop.h);
+}
+
+function rollInk(plan) {
+  return plan.pieces.reduce((sum, piece) => sum + inkArea(piece.spec), 0);
+}
+
 function comparePlans(a, b) {
   const aCount = a.pieces.length;
   const bCount = b.pieces.length;
-  return bCount - aCount || px(usedLength(a)) - px(usedLength(b));
+  if (aCount !== bCount) return bCount - aCount;
+  if (aCount < a.total) {
+    const difference = rollInk(b) - rollInk(a);
+    if (Math.abs(difference) > 100) return difference;
+  }
+  return px(usedLength(a)) - px(usedLength(b));
 }
 
-async function optimizedPlan(film, specs, mode, progress) {
-  const rectangles = packRoll(film, specs);
-  if (mode === 'boxes') return rectangles;
-  const reference = {label: 'Retângulos', count: rectangles.pieces.length, length: usedLength(rectangles)};
-  const hasFreePixels = specs.some(spec => spec.art.bounds.visiblePixels < spec.crop.w * spec.crop.h);
-  if (!hasFreePixels) return {...rectangles, reference, allSolid: true};
+function compareCoverage(a, b) {
+  const complete = Number(b.pieces.length === b.total) - Number(a.pieces.length === a.total);
+  if (complete) return complete;
+  const coverage = rollInk(b) - rollInk(a);
+  return Math.abs(coverage) > 100 ? coverage : comparePlans(a, b);
+}
 
+/* Retira somente a margem transparente do bitmap usado para encaixar.
+   Com a medida do PNG inteiro, a arte mantém a escala dada pelo usuário. */
+function tightSpec(spec) {
+  const bounds = spec.art.bounds;
+  const width = Math.max(1, Math.round(px(spec.w) * bounds.w / spec.crop.w));
+  const height = Math.max(1, Math.round(px(spec.h) * bounds.h / spec.crop.h));
+  return {...spec, w: unitsFromPixels(width), h: unitsFromPixels(height), crop: bounds, printedArea: inkArea(spec)};
+}
+
+async function prepareOutline(film, specs, mode, progress, angleStep) {
+  const hasFreePixels = specs.some(spec => spec.art.bounds.visiblePixels < spec.crop.w * spec.crop.h);
+  const testTilts = angleStep < 90 && specs.some(spec => spec.autoRotate);
+  if (mode === 'boxes' || (!hasFreePixels && !testTilts)) return null;
   const grid = contourGrid(film);
   for (const [index, spec] of specs.entries()) {
-    const normal = contourLimits(grid, px(spec.w), px(spec.h));
-    const turned = contourLimits(grid, px(spec.h), px(spec.w));
-    if ((normal.x < 0 || normal.y < 0) && (!spec.autoRotate || turned.x < 0 || turned.y < 0)) continue;
+    const outline = tightSpec(spec);
+    const artW = px(outline.w);
+    const artH = px(outline.h);
+    const normal = contourLimits(grid, artW, artH);
+    const turned = contourLimits(grid, artH, artW);
+    const quarterFits = (normal.x >= 0 && normal.y >= 0) || (spec.autoRotate && turned.x >= 0 && turned.y >= 0);
+    const mayTilt = testTilts && spec.autoRotate &&
+      Math.max(artW, artH) <= Math.hypot(grid.w, grid.h) + 3 * CONTOUR_CELL;
+    if (!quarterFits && !mayTilt) continue;
     progress('Lendo os contornos · ' + (index + 1) + ' / ' + specs.length);
     await yieldToPage();
-    spec.masks = await makeContourMasks(spec, grid);
-    if (!spec.masks[0].scan.length) {
+    const rightAngles = await makeRightAngleMasks(outline, grid);
+    if (!rightAngles[0].scan.length) {
       throw new Error('“' + spec.art.name + '” perdeu os detalhes visíveis neste tamanho. Aumente a medida ou use uma versão mais nítida.');
+    }
+    outline.masks = new Map(rightAngles.map(mask => [mask.angle, mask]));
+    outline.rightAngles = rightAngles.every(mask => mask.solid)
+      ? rightAngles.slice(0, artW === artH ? 1 : 2) : rightAngles;
+    if (mayTilt) {
+      progress('Calculando giros de ' + angleStep + '° · arte ' + (index + 1) + ' / ' + specs.length);
+      await yieldToPage();
+      for (let angle = angleStep; angle < 360; angle += angleStep) {
+        if (angle % 90 === 0) continue;
+        const geometry = rotationGeometry(artW, artH, angle);
+        if (!angleCanFit(rightAngles[0], geometry, grid)) continue;
+        const mask = await makeTiltMask(outline, geometry, grid);
+        if (mask) outline.masks.set(angle, mask);
+      }
+    }
+    outline.tilts = Array.from(outline.masks.values()).sort((a, b) => a.h - b.h || a.w - b.w || a.angle - b.angle);
+    outline.diagonals = outline.tilts.filter(mask => mask.angle % 45 === 0);
+    outline.thirty = outline.tilts.filter(mask => mask.angle % 30 === 0);
+    spec.outline = outline;
+  }
+  return grid;
+}
+
+function alternateArts(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const group = groups.get(item.spec);
+    if (group) group.push(item);
+    else groups.set(item.spec, [item]);
+  }
+  const queue = [];
+  const longest = Math.max(...Array.from(groups.values(), group => group.length));
+  for (let index = 0; index < longest; index += 1) {
+    for (const group of groups.values()) {
+      if (index < group.length) queue.push(group[index]);
+    }
+  }
+  return queue;
+}
+
+async function bestRoll(film, grid, items, mode) {
+  const rectangles = packRoll(film, items);
+  if (!grid) return rectangles;
+  const bySize = items.slice().sort((a, b) => {
+    const first = a.spec.outline || a.spec;
+    const second = b.spec.outline || b.spec;
+    return second.w * second.h - first.w * first.h;
+  });
+  const byInk = items.slice().sort((a, b) => inkArea(b.spec.outline || b.spec) - inkArea(a.spec.outline || a.spec));
+  const strategies = [
+    {order: bySize, edge: 'left'},
+    {order: byInk, edge: 'right'},
+    {order: alternateArts(bySize), edge: 'alternate'}
+  ];
+  let best = null;
+  for (const {order, edge} of strategies) {
+    const trial = await packContours(film, grid, order, edge);
+    if (!best || comparePlans(trial, best) < 0) best = trial;
+  }
+  if (best.pieces.length >= 4 && best.pieces.length < items.length) {
+    // Reencaixa parte do arranjo e testa as sobras junto dela antes de abrir outro rolo.
+    const repairs = [
+      {edge: 'alternate', order: byInk.slice().reverse(), retain: (a, b) => a.gy - b.gy || a.gx - b.gx},
+      {edge: 'right', order: bySize, retain: (a, b) => a.gx - b.gx || a.gy - b.gy}
+    ];
+    for (const {edge, order, retain} of repairs) {
+      const keep = best.pieces.slice().sort(retain).slice(0, Math.floor(best.pieces.length * 0.65));
+      const trial = await packContours(film, grid, order, edge, keep);
+      if (comparePlans(trial, best) < 0) best = trial;
+      if (best.pieces.length === items.length) break;
     }
   }
 
-  progress('Testando posições por tamanho da arte…');
-  await yieldToPage();
-  const byExtent = await packContours(film, grid, specs, (a, b) => b.w * b.h - a.w * a.h);
-  let best = byExtent;
-  if (specs.length > 1) {
-    progress('Testando posições pela área visível…');
+  const reference = (plan, label, angles = false) => ({
+    label, angles, count: plan.pieces.length, length: usedLength(plan), area: rollInk(plan)
+  });
+  const right = mode === 'auto' && comparePlans(rectangles, best) < 0 ? rectangles : best;
+  if (!items.some(item => item.spec.outline?.masks.size > 4)) {
+    return right === rectangles
+      ? {...rectangles, reference: reference(best, 'Contorno testado')}
+      : {...best, reference: reference(rectangles, 'Retângulos')};
+  }
+
+  // Retém o arranjo de 90° e compara novas montagens no mesmo trecho de filme.
+  let densest = right;
+  const update = trial => {
+    if (trial.pieces.length >= right.pieces.length && compareCoverage(trial, densest) < 0) densest = trial;
+  };
+  const density = item => {
+    const spec = item.spec.outline || item.spec;
+    return inkArea(spec) / (spec.w * spec.h);
+  };
+  const byDensity = items.slice().sort((a, b) => density(b) - density(a));
+  const tiltedTrials = [
+    {order: byInk, edge: 'left', angles: 'all'},
+    {order: bySize, edge: 'right', angles: 'diagonal'},
+    {order: alternateArts(bySize), edge: 'alternate', angles: 'all'},
+    {order: byDensity, edge: 'right', angles: 'all'},
+    {order: byInk, edge: 'alternate', angles: 'thirty'}
+  ];
+  for (const {order, edge, angles} of tiltedTrials) {
+    update(await packContours(film, grid, order, edge, [], angles));
+  }
+  if (right.grid && right.pieces.length < items.length) {
+    update(await packContours(film, grid, byInk, 'alternate', right.pieces, 'all'));
+  }
+  if (densest.grid && densest.pieces.length >= 4 && densest.pieces.length < items.length) {
+    const refills = [
+      {order: byInk, edge: 'right', keepFirst: (a, b) => a.gy - b.gy || a.gx - b.gx},
+      {order: byDensity, edge: 'alternate', keepFirst: (a, b) => a.gx - b.gx || a.gy - b.gy}
+    ];
+    for (const {order, edge, keepFirst} of refills) {
+      const keep = densest.pieces.slice().sort(keepFirst).slice(0, Math.floor(densest.pieces.length * 0.6));
+      update(await packContours(film, grid, order, edge, keep, 'all'));
+      if (densest.pieces.length === items.length) break;
+    }
+  }
+  return {...densest, reference: reference(right, 'Giros de 90°', true)};
+}
+
+function missingArts(items) {
+  const byName = new Map();
+  for (const {spec} of items) {
+    const name = spec.art.name;
+    byName.set(name, (byName.get(name) || 0) + 1);
+  }
+  return Array.from(byName);
+}
+
+async function planJob(film, specs, mode, fill, progress, angleStep = 15) {
+  let pending = expandCopies(specs);
+  const total = pending.length;
+  const grid = await prepareOutline(film, specs, mode, progress, angleStep);
+  const rolls = [];
+
+  while (pending.length) {
+    progress('Otimizando o rolo ' + (rolls.length + 1) + ' · ' + (total - pending.length) + ' / ' + total + ' cópias posicionadas…');
     await yieldToPage();
-    const area = spec => spec.w * spec.h * spec.art.bounds.visiblePixels / (spec.crop.w * spec.crop.h);
-    const byInk = await packContours(film, grid, specs, (a, b) => area(b) - area(a));
-    if (comparePlans(byInk, best) < 0) best = byInk;
+    const roll = await bestRoll(film, grid, pending, mode);
+    if (!roll.pieces.length) break;
+    rolls.push(roll);
+    if (fill) return {rolls, total: roll.pieces.length, positioned: roll.pieces.length, missing: []};
+    const placed = new Set(roll.pieces.map(piece => piece.id));
+    pending = pending.filter(item => !placed.has(item.id));
   }
-  if (mode === 'auto' && comparePlans(rectangles, best) < 0) {
-    return {...rectangles, reference: {label: 'Contorno testado', count: best.pieces.length, length: usedLength(best)}};
+
+  return {rolls, total, positioned: total - pending.length, missing: missingArts(pending)};
+}
+
+function updateRollPicker() {
+  const rolls = state.job?.rolls || [];
+  ui.rollPicker.replaceChildren();
+  ui.rollField.hidden = rolls.length < 2;
+  for (let index = 0; index < rolls.length; index += 1) {
+    const count = rolls[index].pieces.length;
+    ui.rollPicker.add(new Option('Rolo ' + (index + 1) + ' de ' + rolls.length + ' · ' + count + ' cópias', index));
   }
-  return {...best, reference};
+  if (rolls.length) ui.rollPicker.value = String(state.rollIndex);
+}
+
+function selectRoll(index) {
+  state.rollIndex = index;
+  state.plan = state.job?.rolls[index] || null;
+  state.selection = null;
+  state.drag = null;
+  state.manualBoard = null;
+  ui.stage.scrollTop = 0;
+  ui.stage.scrollLeft = 0;
+  renderPreview();
+  updateStats();
+  updateButtons();
 }
 
 async function assemble(fill = false) {
@@ -1097,30 +1445,28 @@ async function assemble(fill = false) {
   try {
     const film = readFilm();
     const specs = readArts(fill);
-    notify('Preparando o encaixe do rolo…');
+    notify('Preparando o encaixe…');
     await yieldToPage();
-    const plan = await optimizedPlan(film, specs, ui.nestMode.value, notify);
-    let reachedLimit = false;
-    if (fill && plan.pieces.length) {
-      reachedLimit = plan.pieces.length === MAX_COPIES;
-      plan.total = plan.pieces.length;
-      plan.missing = [];
-      specs[0].art.fields.qty.value = String(plan.total);
-    }
-    state.plan = plan;
-    state.selection = null;
-    state.manualBoard = null;
-    renderPreview();
-    updateStats();
-    if (plan.missing.length) {
-      const names = plan.missing.slice(0, 3).map(([name, count]) => count + ' × ' + name);
-      const remaining = plan.missing.length > 3 ? ' e outros arquivos' : '';
-      const subject = fill ? 'A arte não cabe nessas medidas. ' : 'Fora do rolo: ' + names.join(', ') + remaining + '. ';
-      notify(subject + 'Ajuste as artes ou as medidas do filme e monte novamente.', 'warn');
-    } else if (reachedLimit) {
+    const job = await planJob(film, specs, ui.nestMode.value, fill, notify, Number(ui.angleStep.value));
+    state.job = job;
+    selectRoll(0);
+    updateRollPicker();
+
+    if (job.missing.length) {
+      const names = job.missing.slice(0, 3).map(([name, count]) => count + ' × ' + name);
+      const extra = job.missing.length > 3 ? ' e outros arquivos' : '';
+      const subject = fill ? 'A arte não cabe em um rolo vazio. ' : 'Sem encaixe em um rolo vazio: ' + names.join(', ') + extra + '. ';
+      notify(subject + 'Ajuste as medidas do filme ou da arte e monte novamente.', 'warn');
+    } else if (fill && job.positioned === MAX_COPIES) {
+      specs[0].art.fields.qty.value = String(job.positioned);
       notify('Foram colocadas ' + MAX_COPIES + ' cópias, o limite por montagem.', 'ok');
+    } else if (fill) {
+      specs[0].art.fields.qty.value = String(job.positioned);
+      notify('Rolo preenchido com ' + job.positioned + ' cópias.', 'ok');
+    } else if (job.rolls.length > 1) {
+      notify('Pedido distribuído em ' + job.rolls.length + ' rolos. Selecione o rolo para baixar o PNG correspondente.', 'ok');
     } else {
-      const message = plan.mode === 'contour' ? 'Rolo montado por contorno.' : 'Rolo montado por retângulos.';
+      const message = state.plan.mode === 'contour' ? 'Rolo montado por contorno.' : 'Rolo montado por retângulos.';
       notify(message + ' Selecione uma estampa para ajustar a posição ou o giro.', 'ok');
     }
   } catch (error) {
@@ -1147,11 +1493,18 @@ function updateComparison(plan, length) {
   const reference = plan?.reference;
   ui.comparison.hidden = !reference || !plan.pieces.length;
   if (ui.comparison.hidden) return;
-  if (plan.allSolid) {
-    ui.comparison.textContent = 'As artes têm pixels visíveis em toda a área. Foi usado o encaixe retangular.';
+  const count = plan.pieces.length;
+  if (reference.angles) {
+    const full = ui.lengthMode.value === 'full';
+    const referenceLength = full ? plan.film.h : reference.length;
+    const areaText = (area, filmLength) => filmLength
+      ? decimalFormat.format(Math.round(1000 * area / (plan.film.w * filmLength)) / 10) + '% de área impressa'
+      : '0% de área impressa';
+    ui.comparison.textContent = reference.label + ': ' + reference.count + ' cópias, ' +
+      areaText(reference.area, referenceLength) + ' · Atual: ' + count + ' cópias, ' +
+      areaText(rollInk(plan), full ? plan.film.h : length) + '.';
     return;
   }
-  const count = plan.pieces.length;
   if (count !== reference.count) {
     ui.comparison.textContent = reference.label + ': ' + reference.count + ' cópias · Atual: ' + count + ' cópias.';
     return;
@@ -1169,11 +1522,20 @@ function updateComparison(plan, length) {
 
 function updateStats() {
   const plan = state.plan;
+  const job = state.job;
+  ui.orderSummary.hidden = !job;
+  if (job) {
+    const totalFilm = job.rolls.reduce((sum, roll) => sum + exportLength(roll), 0);
+    const rollsLabel = job.rolls.length === 1 ? ' rolo' : ' rolos';
+    ui.orderStatus.textContent = job.positioned + ' / ' + job.total + ' cópias · ' + job.rolls.length +
+      rollsLabel + ' · ' + decimalFormat.format(totalFilm / 10000) + ' m no total dos PNGs';
+  }
   const length = usedLength(plan);
   updateComparison(plan, length);
+  ui.lengthShare.hidden = !length;
   if (!plan || !length) {
     ui.used.textContent = '—';
-    ui.copies.textContent = plan ? '0 / ' + plan.total : '—';
+    ui.copies.textContent = job ? '0' : '—';
     ui.yield.textContent = '—';
     ui.estimate.textContent = '—';
     ui.fileCaption.hidden = true;
@@ -1181,17 +1543,15 @@ function updateStats() {
   }
   const exported = exportLength(plan);
   ui.used.textContent = decimalFormat.format(length / 10000) + ' m';
-  ui.copies.textContent = plan.pieces.length + ' / ' + plan.total;
-  const area = plan.pieces.reduce((sum, piece) => {
-    const {art, crop} = piece.spec;
-    return sum + piece.w * piece.h * art.bounds.visiblePixels / (crop.w * crop.h);
-  }, 0);
-  ui.yield.textContent = decimalFormat.format(Math.round(1000 * area / (plan.film.w * exported)) / 10) + '%';
+  ui.lengthShare.textContent = decimalFormat.format(Math.round(1000 * length / plan.film.h) / 10) + '% do comprimento';
+  ui.copies.textContent = String(plan.pieces.length);
+  const area = rollInk(plan);
+  ui.yield.textContent = decimalFormat.format(Math.min(100, Math.round(1000 * area / (plan.film.w * exported)) / 10)) + '%';
   const price = numberValue(ui.price.value);
-  ui.estimate.textContent = Number.isFinite(price) && !plan.missing.length
+  ui.estimate.textContent = Number.isFinite(price) && !job?.missing.length
     ? currencyFormat.format(ui.billing.value === 'fixed' ? price : price * exported / 10000)
     : '—';
-  ui.fileCaption.hidden = Boolean(plan.missing.length);
+  ui.fileCaption.hidden = Boolean(job?.missing.length);
   ui.fileCaption.textContent = 'PNG transparente · ' + formatCm(plan.film.w) + ' × ' + formatCm(exported) +
     ' cm · ' + decimalFormat.format(px(plan.film.w)) + ' × ' + decimalFormat.format(px(exported)) + ' px · 300 DPI';
 }
@@ -1199,14 +1559,16 @@ function updateStats() {
 function drawRulers(film) {
   ui.rulerX.replaceChildren();
   ui.rulerY.replaceChildren();
-  const xStep = film.w < 3500 ? 500 : 1000;
+  const xBase = film.w < 3500 ? 500 : 1000;
+  const xStep = Math.max(xBase, Math.ceil(33 / (xBase * state.scale)) * xBase);
   for (let at = 0; at < film.w; at += xStep) {
     const mark = document.createElement('span');
     mark.textContent = at ? formatCm(at) : '0 cm';
     mark.style.left = (at * state.scale) + 'px';
     ui.rulerX.append(mark);
   }
-  for (let at = 1000; at < film.h; at += 1000) {
+  const yStep = Math.max(1000, Math.ceil(19 / (1000 * state.scale)) * 1000);
+  for (let at = yStep; at < film.h; at += yStep) {
     const mark = document.createElement('span');
     mark.textContent = formatCm(at);
     mark.style.top = (at * state.scale) + 'px';
@@ -1221,12 +1583,13 @@ function paintPiece(node, piece) {
   node.style.width = (piece.w * scale) + 'px';
   node.style.height = (piece.h * scale) + 'px';
   const frame = node.firstElementChild;
-  const sideways = piece.rotation % 2;
-  frame.style.width = ((sideways ? piece.h : piece.w) * scale) + 'px';
-  frame.style.height = ((sideways ? piece.w : piece.h) * scale) + 'px';
-  const tx = piece.rotation === 1 || piece.rotation === 2 ? piece.w * scale : 0;
-  const ty = piece.rotation === 2 || piece.rotation === 3 ? piece.h * scale : 0;
-  frame.style.transform = 'translate(' + tx + 'px,' + ty + 'px) rotate(' + piece.rotation * 90 + 'deg)';
+  const geometry = piece.mask || boxGeometry(piece);
+  const ratio = piece.mask ? scale * UNITS_PER_INCH / DPI : scale;
+  const [a, b, c, d, x, y] = geometry.matrix;
+  frame.style.width = geometry.artW * ratio + 'px';
+  frame.style.height = geometry.artH * ratio + 'px';
+  frame.style.transform = 'matrix(' + [a, b, c, d, x * ratio, y * ratio].join(', ') + ')';
+  node.dataset.angle = String(piece.angle);
 }
 
 function buildPiece(piece) {
@@ -1262,15 +1625,17 @@ function renderPreview() {
   cutLine = null;
   pieceNodes.clear();
   if (ui.assembly.hidden) {
-    ui.emptyTitle.textContent = plan ? 'Nenhuma arte coube' : 'Seu rolo aparece aqui';
-    ui.emptyText.textContent = plan ? 'Confira o tamanho das artes e do filme.' : 'Adicione as artes e clique em Montar rolo.';
+    ui.emptyTitle.textContent = state.job ? 'Nenhuma arte coube' : 'Seu rolo aparece aqui';
+    ui.emptyText.textContent = state.job ? 'Confira o tamanho das artes e do filme.' : 'Adicione as artes e clique em Montar rolo.';
     updateSelection();
     return;
   }
 
   const film = plan.film;
   const available = Math.max(100, Math.min(640, ui.stage.clientWidth - 60));
-  state.scale = available * Number(ui.zoom.value) / film.w;
+  const widthScale = available / film.w;
+  const heightScale = Math.max(100, ui.stage.clientHeight - 62) / film.h;
+  state.scale = ui.zoom.value === 'full' ? Math.min(widthScale, heightScale) : widthScale * Number(ui.zoom.value);
   ui.roll.style.width = (film.w * state.scale) + 'px';
   ui.roll.style.height = (film.h * state.scale) + 'px';
   ui.roll.classList.toggle('dark', ui.background.value === 'dark');
@@ -1314,10 +1679,11 @@ function updateSelection() {
   ui.pieceControls.hidden = !selected;
   ui.pieceFields.disabled = state.busy || !selected;
   if (!selected) return;
-  ui.selection.textContent = selected.spec.art.name + ' · cópia ' + (selected.index + 1);
+  ui.selection.textContent = selected.spec.art.name + ' · cópia ' + (selected.index + 1) + ' · ' + selected.angle + '°';
   ui.selection.title = ui.selection.textContent;
   ui.pieceX.value = formatCm(selected.x);
   ui.pieceY.value = formatCm(selected.y);
+  ui.rotateFine.hidden = !(state.plan?.grid && selected.spec.masks.size > 4);
 }
 
 function manualContourBoard(piece, plan) {
@@ -1335,7 +1701,8 @@ function manualPose(piece, candidate) {
   const plan = state.plan;
   if (plan.grid) {
     const grid = plan.grid;
-    const mask = piece.spec.masks[candidate.rotation];
+    const mask = piece.spec.masks.get(candidate.angle);
+    if (!mask) return null;
     const toCell = value => Math.round((value * DPI / UNITS_PER_INCH - grid.origin) / CONTOUR_CELL);
     const gx = toCell(candidate.x);
     const gy = toCell(candidate.y);
@@ -1358,7 +1725,9 @@ function clampToFilm(candidate) {
   let xmax = plan.film.w - plan.film.margin - candidate.w;
   let ymax = plan.film.h - plan.film.margin - candidate.h;
   if (plan.grid) {
-    const {limits} = candidate.spec.masks[candidate.rotation];
+    const mask = candidate.spec.masks.get(candidate.angle);
+    if (!mask) return candidate;
+    const {limits} = mask;
     xmax = unitsFromPixels(plan.grid.origin + limits.x * CONTOUR_CELL);
     ymax = unitsFromPixels(plan.grid.origin + limits.y * CONTOUR_CELL);
   }
@@ -1394,13 +1763,18 @@ function commitCoordinates() {
   updateSelection();
 }
 
-function rotateSelected() {
+function rotateSelected(step) {
   const piece = state.selection;
   if (!piece || state.busy) return;
-  const candidate = clampToFilm({...piece, w: piece.h, h: piece.w, rotation: (piece.rotation + 1) % 4});
+  const candidate = {...piece, angle: (piece.angle + step) % 360};
+  if (!state.plan.grid) {
+    candidate.w = piece.h;
+    candidate.h = piece.w;
+  }
+  clampToFilm(candidate);
   if (applyManual(piece, candidate, false)) {
     updateSelection();
-    notify('Estampa girada 90°.', 'ok');
+    notify('Estampa girada para ' + candidate.angle + '°.', 'ok');
   } else {
     notify('A estampa precisa de mais espaço para girar. Mova-a primeiro.', 'warn');
   }
@@ -1545,16 +1919,15 @@ function paintTile(context, pieces, left, top, width, height) {
   for (const piece of pieces) {
     context.save();
     context.translate(piece.x - left, piece.y - top);
-    switch (piece.rotation) {
-      case 1: context.transform(0, 1, -1, 0, piece.w, 0); break;
-      case 2: context.transform(-1, 0, 0, -1, piece.w, piece.h); break;
-      case 3: context.transform(0, -1, 1, 0, 0, piece.h); break;
-      default: break;
+    const geometry = piece.mask || boxGeometry(piece);
+    if (piece.mask && piece.angle % 90 !== 0) {
+      context.beginPath();
+      context.rect(0, 0, piece.w, piece.h);
+      context.clip();
     }
+    context.transform(...geometry.matrix);
     const crop = piece.spec.crop;
-    const drawW = piece.rotation % 2 ? piece.h : piece.w;
-    const drawH = piece.rotation % 2 ? piece.w : piece.h;
-    context.drawImage(piece.spec.art.image, crop.x, crop.y, crop.w, crop.h, 0, 0, drawW, drawH);
+    context.drawImage(piece.spec.art.image, crop.x, crop.y, crop.w, crop.h, 0, 0, geometry.artW, geometry.artH);
     context.restore();
   }
   return context.getImageData(0, 0, width, height).data;
@@ -1652,7 +2025,7 @@ async function renderPng(plan, length, progress) {
 
 async function downloadRoll() {
   const plan = state.plan;
-  if (state.busy || !plan?.pieces.length || plan.missing.length) return;
+  if (state.busy || !plan?.pieces.length || state.job?.missing.length) return;
   const length = exportLength(plan);
   setBusy(true);
   ui.download.textContent = 'Gerando PNG…';
@@ -1662,7 +2035,9 @@ async function downloadRoll() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'Ste-Artts-DTF-' + formatCm(plan.film.w) + 'x' + formatCm(length) + 'cm-300dpi.png';
+    const rolls = state.job.rolls.length;
+    const suffix = rolls > 1 ? 'rolo-' + (state.rollIndex + 1) + '-de-' + rolls + '-' : '';
+    link.download = 'Ste-Artts-DTF-' + suffix + formatCm(plan.film.w) + 'x' + formatCm(length) + 'cm-300dpi.png';
     document.body.append(link);
     link.click();
     link.remove();
@@ -1795,12 +2170,18 @@ ui.demo.addEventListener('click', loadSamples);
 ui.pack.addEventListener('click', () => assemble());
 ui.fill.addEventListener('click', () => assemble(true));
 ui.download.addEventListener('click', downloadRoll);
-ui.rotatePiece.addEventListener('click', rotateSelected);
+ui.rotatePiece.addEventListener('click', () => rotateSelected(90));
+ui.rotateFine.addEventListener('click', () => rotateSelected(15));
 ui.pieceX.addEventListener('change', commitCoordinates);
 ui.pieceY.addEventListener('change', commitCoordinates);
 ui.background.addEventListener('change', () => ui.roll.classList.toggle('dark', ui.background.value === 'dark'));
 ui.zoom.addEventListener('change', renderPreview);
+ui.rollPicker.addEventListener('change', () => {
+  selectRoll(Number(ui.rollPicker.value));
+  if (!state.job?.missing.length) notify('Rolo ' + (state.rollIndex + 1) + ' selecionado para exportação.', 'ok');
+});
 ui.nestMode.addEventListener('change', markChanged);
+ui.angleStep.addEventListener('change', markChanged);
 ui.lengthMode.addEventListener('change', () => {
   updateCutLine();
   updateStats();
@@ -1812,10 +2193,13 @@ ui.billing.addEventListener('change', () => {
 ui.price.addEventListener('input', updateStats);
 
 let lastStageWidth = ui.stage.clientWidth;
+let lastStageHeight = ui.stage.clientHeight;
 const resize = new ResizeObserver(() => {
   const width = ui.stage.clientWidth;
-  if (width !== lastStageWidth && !state.drag) {
+  const height = ui.stage.clientHeight;
+  if ((width !== lastStageWidth || height !== lastStageHeight) && !state.drag) {
     lastStageWidth = width;
+    lastStageHeight = height;
     if (state.plan?.pieces.length) renderPreview();
   }
 });
