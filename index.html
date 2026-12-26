@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Monte e exporte seus rolos DTF em PNG transparente a 300 DPI.">
+  <meta name="description" content="Monte um rolo DTF e exporte em PNG a 300 DPI ou em PDF para o Canva.">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; base-uri 'none'; form-action 'none'">
   <title>Gerador de rolo DTF | Ste Artts</title>
   <style>
@@ -40,7 +40,7 @@
       content: ''; display: inline-block; width: .42rem; height: .42rem; margin: 0 .46rem .12rem 0;
       border-radius: 50%; background: #688471;
     }
-    main { padding: 32px 0 38px; }
+    main { padding: 32px 0 calc(94px + env(safe-area-inset-bottom)); }
     h1, h2, p { margin: 0; }
     h1 { font: 400 clamp(2.15rem, 4.5vw, 3.7rem)/1.06 var(--serif); letter-spacing: -.057em; }
     h2 { font: 400 1.55rem/1.2 var(--serif); letter-spacing: -.035em; }
@@ -111,6 +111,9 @@
     .art-options label { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--quiet); }
     input[type="checkbox"] { accent-color: var(--accent); width: 1rem; height: 1rem; margin: 0; }
     .asset-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+    .canva-import { padding-top: 9px; border-top: 1px solid var(--line); }
+    .canva-import p { margin-top: 7px; font-size: .86rem; color: var(--quiet); }
+    .canva-import .button { text-decoration: none; }
     .stage-top { padding: 16px 18px 12px; }
     .stats { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); margin: 0; border-block: 1px solid var(--line); }
     .stat { min-width: 0; padding: 8px 13px; }
@@ -120,12 +123,16 @@
     .stat-detail { display: block; color: var(--quiet); font: 500 .73rem/1.35 var(--sans); letter-spacing: normal; }
     .stage-tools { padding: 8px 14px; }
     .stage-tools > p { color: var(--quiet); font-size: .84rem; }
-    .order-summary {
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 12px;
-      padding: 8px 14px; border-top: 1px solid var(--line);
-    }
-    .order-summary p { color: var(--quiet); font-size: .83rem; }
-    .roll-field { flex: 0 1 160px; }
+    .order-summary { padding: 11px 14px; border-top: 1px solid var(--line); }
+    .order-summary p { color: var(--quiet); font-size: .9rem; }
+    .summary-wrap { max-height: 235px; overflow: auto; margin-top: 7px; }
+    .fit-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+    .fit-table th, .fit-table td { line-height: 1.3; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+    .fit-table thead th { position: sticky; top: 0; background: var(--surface); color: var(--quiet); }
+    .fit-table th[scope="row"] { text-align: left; font-weight: 600; overflow-wrap: anywhere; }
+    .fit-table thead th:first-child { text-align: left; }
+    .fit-table td { text-align: center; font-variant-numeric: tabular-nums; }
+    .fit-table .shortfall { color: var(--warn); font-weight: 700; }
     .view-tools { display: flex; align-items: center; gap: 7px; }
     .stage-tools select { width: auto; min-height: 34px; font-size: .82rem; font-weight: 640; }
     .stage {
@@ -181,14 +188,25 @@
     }
     .piece-controls strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
     .rotate-actions { display: flex; flex-wrap: wrap; gap: 5px; }
-    .download-bar { padding: 12px 14px; min-height: 65px; }
+    .download-bar { padding: 12px 14px; min-height: 65px; flex-wrap: wrap; }
+    .download-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+    .canva-help { padding: 0 14px 11px; color: var(--quiet); font-size: .84rem; }
+    .canva-help a { color: var(--accent); font-weight: 680; }
     .notice { font-size: .86rem; color: var(--quiet); overflow-wrap: anywhere; }
     .notice.warn { color: #783d10; }
     .notice.ok { color: var(--forest); }
     #download { flex: 0 0 auto; }
-    .comparison {
-      margin: 0; padding: 8px 14px; border-bottom: 1px solid var(--line);
-      background: #f3f5ef; color: var(--forest); font-size: .85rem; font-weight: 590;
+    .pack-dock {
+      position: fixed; z-index: 10; right: max(16px, calc((100vw - 1340px) / 2));
+      bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 9px;
+      max-width: calc(100vw - 32px); padding: 7px; border: 1px solid var(--line);
+      border-radius: 12px; background: var(--surface); box-shadow: 0 5px 20px #482c262d;
+    }
+    #pack { min-height: 44px; flex: 0 0 auto; white-space: nowrap; }
+    #packStatus {
+      min-width: 0; max-width: 240px; overflow: hidden; padding-left: 4px;
+      display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+      font-size: .82rem; color: var(--quiet);
     }
     .file-caption { padding: 0 14px 11px; color: var(--quiet); font-size: .8rem; }
     noscript { display: block; padding: 1rem; color: var(--warn); }
@@ -214,7 +232,7 @@
       main, .topbar-inner { width: calc(100% - 22px); }
       .stat { padding-inline: 6px; }
       .download-bar { flex-wrap: wrap; }
-      .download-bar #download { width: 100%; }
+      .fit-table th, .fit-table td { padding-inline: 5px; }
     }
   </style>
 </head>
@@ -227,7 +245,7 @@
   </header>
   <main>
     <h1>Gerador de rolo DTF</h1>
-    <p class="intro">Encaixe suas estampas no filme, confira a metragem e baixe o PNG em 300 DPI.</p>
+    <p class="intro">Monte um único rolo e exporte em PNG a 300 DPI ou em PDF para o Canva.</p>
     <noscript>Ative o JavaScript do navegador para montar e exportar o rolo.</noscript>
     <div class="editor">
       <div class="sidebar">
@@ -245,20 +263,7 @@
               <label class="field">Entre artes (mm)<input id="gap" inputmode="decimal" value="3" autocomplete="off"></label>
               <label class="field">Margem (mm)<input id="margin" inputmode="decimal" value="3" autocomplete="off"></label>
             </div>
-            <label class="field full">Modo de encaixe
-              <select id="nestMode">
-                <option value="auto">Automático (máximo por rolo)</option>
-                <option value="contour">Por contorno da arte</option>
-                <option value="boxes">Por retângulos</option>
-              </select>
-            </label>
-            <label class="field full">Ângulos no encaixe
-              <select id="angleStep">
-                <option value="15">Testar giros de 15° em 15°</option>
-                <option value="90">Só giros de 90°</option>
-              </select>
-            </label>
-            <label class="field full">Comprimento de cada PNG
+            <label class="field full">Comprimento do arquivo
               <select id="lengthMode">
                 <option value="used">Só a área usada</option>
                 <option value="full">Rolo inteiro</option>
@@ -283,14 +288,21 @@
         <section class="panel asset-panel" aria-labelledby="artTitle">
           <div class="panel-top"><h2 id="artTitle">Artes</h2><span class="asset-count" id="assetCount"></span></div>
           <fieldset id="artFields" aria-labelledby="artTitle">
-            <input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,.png,.jpeg,.jpg,.webp" hidden>
+            <input id="files" type="file" multiple accept="image/png,image/jpeg,image/webp,.png,.jpeg,.jpg,.webp,.zip" hidden>
             <button id="pick" class="dropzone" type="button">
-              <span>Adicionar artes</span><small>Arraste ou selecione PNG, JPG e WebP</small>
+              <span>Adicionar artes</span><small>Arraste ou selecione PNG, JPG, WebP ou ZIP</small>
             </button>
+            <details class="canva-import">
+              <summary>Importar do Canva</summary>
+              <p>No Canva, use <strong>Compartilhar › Baixar › PNG</strong> e marque <strong>Fundo transparente</strong> se a opção estiver disponível. Selecione o PNG ou o ZIP. Cada página vira uma arte. Confira as medidas em cm após importar.</p>
+              <div class="asset-actions">
+                <button type="button" class="button" id="pickCanva">Selecionar PNG ou ZIP</button>
+                <a class="button" href="https://www.canva.com/" target="_blank" rel="noopener noreferrer">Abrir Canva</a>
+              </div>
+            </details>
             <div class="asset-list" id="assetList"></div>
             <div class="asset-actions">
               <button type="button" class="button text-button" id="demo">Carregar exemplo</button>
-              <button type="button" class="button text-button" id="fill" hidden>Preencher com esta arte</button>
             </div>
           </fieldset>
         </section>
@@ -298,13 +310,6 @@
       <section class="panel workspace" aria-labelledby="previewTitle">
         <div class="stage-top">
           <h2 id="previewTitle">Prévia do rolo</h2>
-          <button class="button primary" type="button" id="pack" disabled>Montar rolo</button>
-        </div>
-        <div id="orderSummary" class="order-summary" hidden>
-          <p id="orderStatus"></p>
-          <label class="field roll-field" id="rollField" hidden>Rolo da prévia
-            <select id="rollPicker"></select>
-          </label>
         </div>
         <dl class="stats">
           <div class="stat"><dt>Metragem usada</dt><dd><span id="used">—</span><span id="lengthShare" class="stat-detail" hidden></span></dd></div>
@@ -312,7 +317,6 @@
           <div class="stat"><dt>Área impressa (est.)</dt><dd id="yield" title="Estimativa da área visível das artes em relação à área do PNG">—</dd></div>
           <div class="stat"><dt>Custo deste rolo</dt><dd id="estimate">—</dd></div>
         </dl>
-        <p id="comparison" class="comparison" hidden></p>
         <div class="stage-tools">
           <p id="stageHint">Selecione ou arraste uma estampa para ajustar.</p>
           <div class="view-tools">
@@ -346,19 +350,39 @@
             <label class="field">X (cm)<input id="pieceX" inputmode="decimal" autocomplete="off"></label>
             <label class="field">Y (cm)<input id="pieceY" inputmode="decimal" autocomplete="off"></label>
             <div class="rotate-actions">
-              <button class="button" id="rotateFine" type="button" hidden>Girar 15°</button>
+              <button class="button" id="rotateFine" type="button">Girar 1°</button>
               <button class="button" id="rotatePiece" type="button">Girar 90°</button>
             </div>
           </div>
         </fieldset>
+        <section id="orderSummary" class="order-summary" aria-labelledby="orderStatus" hidden>
+          <p id="orderStatus"></p>
+          <div class="summary-wrap">
+            <table class="fit-table" aria-label="Quantidade por arte">
+              <thead><tr>
+                <th scope="col">Arte</th><th scope="col">Pedidas</th>
+                <th scope="col">Couberam</th><th scope="col">De fora</th>
+              </tr></thead>
+              <tbody id="fitRows"></tbody>
+            </table>
+          </div>
+        </section>
         <div class="download-bar">
-          <p id="notice" class="notice" role="status" aria-live="polite">O PNG preserva a transparência das artes sem fundo.</p>
-          <button class="button primary" type="button" id="download" disabled>Baixar PNG</button>
+          <p id="notice" class="notice" role="status" aria-live="polite">O PNG de impressão preserva a transparência das artes.</p>
+          <div class="download-actions">
+            <button class="button primary" type="button" id="download" disabled>Baixar PNG</button>
+            <button class="button" type="button" id="downloadCanva" disabled>PDF para Canva</button>
+          </div>
         </div>
         <p class="file-caption" id="fileCaption" hidden></p>
+        <p class="canva-help" id="canvaHelp" hidden>Arraste o PDF baixado para a <a href="https://www.canva.com/" target="_blank" rel="noopener noreferrer">página inicial do Canva</a>.</p>
       </section>
     </div>
   </main>
+  <div class="pack-dock">
+    <span id="packStatus" aria-hidden="true" hidden></span>
+    <button class="button primary" type="button" id="pack" disabled>Montar rolo</button>
+  </div>
   <script>
 'use strict';
 
@@ -371,22 +395,24 @@ const MAX_ARTS = 40;
 const MAX_IMAGE_PIXELS = 32_000_000;
 const MAX_TOTAL_PIXELS = 96_000_000;
 const MAX_FILE_SIZE = 40 * 1024 ** 2;
+const imageExtension = /\.(png|jpe?g|webp)$/i;
 const decimalFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 3});
 const inputFormat = new Intl.NumberFormat('pt-BR', {maximumFractionDigits: 2, useGrouping: false});
 const currencyFormat = new Intl.NumberFormat('pt-BR', {style: 'currency', currency: 'BRL'});
 const ids = [
   'filmFields', 'artFields', 'filmWidth', 'filmLength', 'gap', 'margin',
-  'lengthMode', 'nestMode', 'angleStep', 'billing', 'priceLabel', 'price', 'files', 'pick', 'assetList',
-  'assetCount', 'demo', 'fill', 'pack', 'used', 'lengthShare', 'copies', 'yield', 'estimate', 'comparison',
-  'orderSummary', 'orderStatus', 'rollField', 'rollPicker',
+  'lengthMode', 'billing', 'priceLabel', 'price', 'files', 'pick', 'pickCanva', 'assetList',
+  'assetCount', 'demo', 'pack', 'packStatus', 'used', 'lengthShare', 'copies', 'yield', 'estimate',
+  'orderSummary', 'orderStatus', 'fitRows',
   'stage', 'assembly', 'emptyStage', 'emptyTitle', 'emptyText', 'rulerX',
   'rulerY', 'roll', 'background', 'zoom', 'pieceFields', 'pieceControls',
-  'selection', 'pieceX', 'pieceY', 'rotatePiece', 'rotateFine', 'notice', 'download', 'fileCaption'
+  'selection', 'pieceX', 'pieceY', 'rotatePiece', 'rotateFine', 'notice', 'download',
+  'downloadCanva', 'canvaHelp', 'fileCaption'
 ];
 const ui = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
 const presetButtons = Array.from(document.querySelectorAll('[data-width]'));
 const state = {
-  arts: [], job: null, plan: null, rollIndex: 0,
+  arts: [], plan: null,
   selection: null, busy: false, scale: 1, drag: null, manualBoard: null, nextId: 1
 };
 const pieceNodes = new Map();
@@ -417,6 +443,7 @@ function px(units) {
 function notify(message, kind = '') {
   ui.notice.textContent = message;
   ui.notice.className = 'notice' + (kind ? ' ' + kind : '');
+  if (state.busy) ui.packStatus.textContent = message;
 }
 
 function readFilm() {
@@ -428,17 +455,17 @@ function readFilm() {
   return {w, h, margin, gap};
 }
 
-function readArts(ignoreQuantity = false) {
+function readArts() {
   let total = 0;
   const result = state.arts.map(art => {
     const w = Math.round(requiredNumber(art.fields.w.value, 0.2, 300, 'A largura de “' + art.name + '” (cm)') * 100);
     const h = Math.round(requiredNumber(art.fields.h.value, 0.2, 300, 'A altura de “' + art.name + '” (cm)') * 100);
-    const count = ignoreQuantity ? MAX_COPIES : requiredNumber(art.fields.qty.value, 1, MAX_COPIES, 'A quantidade de “' + art.name + '”');
+    const count = requiredNumber(art.fields.qty.value, 1, MAX_COPIES, 'A quantidade de “' + art.name + '”');
     if (!Number.isInteger(count)) throw new Error('Use uma quantidade inteira para “' + art.name + '”.');
     total += count;
-    return {art, w, h, count, autoRotate: art.fields.rotate.checked, crop: artCrop(art)};
+    return {art, w, h, count, crop: artCrop(art)};
   });
-  if (total > MAX_COPIES) throw new Error('Cada montagem aceita até ' + MAX_COPIES + ' cópias. Divida o pedido em mais de um rolo.');
+  if (total > MAX_COPIES) throw new Error('A análise aceita até ' + MAX_COPIES + ' cópias informadas por montagem.');
   return result;
 }
 
@@ -446,27 +473,27 @@ function updateButtons() {
   const hasArts = state.arts.length > 0;
   const hasSelection = Boolean(state.selection);
   ui.filmFields.disabled = state.busy;
-  ui.angleStep.disabled = ui.nestMode.value === 'boxes';
   ui.artFields.disabled = state.busy;
   ui.pieceFields.disabled = state.busy || !hasSelection;
   ui.pack.disabled = state.busy || !hasArts;
-  ui.pack.textContent = state.job ? 'Remontar rolo' : 'Montar rolo';
+  ui.pack.textContent = state.plan ? 'Remontar rolo' : 'Montar rolo';
+  ui.packStatus.hidden = !state.busy;
   ui.demo.hidden = hasArts;
-  ui.fill.hidden = state.arts.length !== 1;
-  ui.download.disabled = state.busy || !state.plan?.pieces.length || Boolean(state.job?.missing.length);
-  ui.rollPicker.disabled = state.busy;
+  const canDownload = !state.busy && Boolean(state.plan?.pieces.length);
+  ui.download.disabled = !canDownload;
+  ui.downloadCanva.disabled = !canDownload;
   ui.assetCount.textContent = hasArts ? state.arts.length + (state.arts.length === 1 ? ' arquivo' : ' arquivos') : '';
 }
 
 function markChanged() {
-  if (state.job) {
-    state.job = null;
+  if (state.plan) {
     state.plan = null;
     state.selection = null;
     state.drag = null;
     state.manualBoard = null;
+    ui.canvaHelp.hidden = true;
     renderPreview();
-    updateRollPicker();
+    renderFitReport();
     updateStats();
     notify('Configuração alterada. Monte o rolo novamente.');
   }
@@ -564,7 +591,6 @@ function artMarkup(art, example) {
     '<details><summary>Opções da arte</summary><div class="art-options">',
     '<label><input type="checkbox" data-field="lock" checked> Manter proporção</label>',
     '<label><input type="checkbox" data-field="trim" checked> Medir só a área visível</label>',
-    '<label><input type="checkbox" data-field="rotate" checked> Permitir giro no encaixe</label>',
     '</div></details>'
   ].join('');
   const fields = Object.fromEntries(Array.from(card.querySelectorAll('[data-field]'),
@@ -588,7 +614,6 @@ function artMarkup(art, example) {
   fields.w.addEventListener('change', () => changeArt(art, 'w'));
   fields.h.addEventListener('change', () => changeArt(art, 'h'));
   fields.qty.addEventListener('change', () => changeArt(art));
-  fields.rotate.addEventListener('change', () => changeArt(art));
   fields.trim.addEventListener('change', () => changeArt(art, 'w'));
   fields.lock.addEventListener('change', () => changeArt(art, 'w'));
   card.querySelector('.remove').setAttribute('aria-label', 'Remover ' + art.name);
@@ -639,7 +664,7 @@ function updateQuality(art) {
 }
 
 async function readImage(file, remaining) {
-  if (!/\.(png|jpe?g|webp)$/i.test(file.name) &&
+  if (!imageExtension.test(file.name) &&
       !['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
     throw new Error('formato aceito apenas em PNG, JPG ou WebP');
   }
@@ -664,25 +689,132 @@ async function readImage(file, remaining) {
   }
 }
 
+async function zipImages(archive) {
+  const tailStart = Math.max(0, archive.size - 65_557);
+  const tail = new DataView(await archive.slice(tailStart).arrayBuffer());
+  let end = tail.byteLength - 22;
+  for (; end >= 0; end -= 1) {
+    if (tail.getUint32(end, true) === 0x06054b50 &&
+        end + 22 + tail.getUint16(end + 20, true) === tail.byteLength) break;
+  }
+  if (end < 0) throw new Error('não foi possível ler o ZIP');
+  const count = tail.getUint16(end + 10, true);
+  const length = tail.getUint32(end + 12, true);
+  const offset = tail.getUint32(end + 16, true);
+  if (tail.getUint16(end + 4, true) || tail.getUint16(end + 6, true) ||
+      tail.getUint16(end + 8, true) !== count || count === 0xffff ||
+      length === 0xffffffff || offset === 0xffffffff) {
+    throw new Error('baixe as páginas em um ZIP menor ou selecione os PNGs');
+  }
+  if (offset + length > tailStart + end || length > 16 * 1024 ** 2) {
+    throw new Error('não foi possível ler a lista de arquivos do ZIP');
+  }
+  const directory = new DataView(await archive.slice(offset, offset + length).arrayBuffer());
+  const decoder = new TextDecoder();
+  const images = [];
+  let at = 0;
+  for (let i = 0; i < count; i += 1) {
+    if (at + 46 > length || directory.getUint32(at, true) !== 0x02014b50) {
+      throw new Error('a lista de arquivos do ZIP está incompleta');
+    }
+    const nameStart = at + 46;
+    const nameEnd = nameStart + directory.getUint16(at + 28, true);
+    const next = nameEnd + directory.getUint16(at + 30, true) + directory.getUint16(at + 32, true);
+    if (next > length) throw new Error('a lista de arquivos do ZIP está incompleta');
+    const path = decoder.decode(new Uint8Array(directory.buffer, nameStart, nameEnd - nameStart));
+    const name = path.split(/[\\/]/).pop();
+    if (imageExtension.test(name) && !path.startsWith('__MACOSX/') && !name.startsWith('._')) {
+      images.push({
+        name, flags: directory.getUint16(at + 8, true), method: directory.getUint16(at + 10, true),
+        crc: directory.getUint32(at + 16, true), compressedSize: directory.getUint32(at + 20, true),
+        size: directory.getUint32(at + 24, true), start: directory.getUint32(at + 42, true), limit: offset
+      });
+    }
+    at = next;
+  }
+  if (!images.length) throw new Error('o ZIP não contém imagens PNG, JPG ou WebP');
+  return images;
+}
+
+async function readZipImage(archive, entry) {
+  if (entry.size > MAX_FILE_SIZE) throw new Error('a imagem ultrapassa 40 MB');
+  if (entry.flags & 1) throw new Error('o arquivo está protegido por senha');
+  if (entry.method !== 0 && entry.method !== 8) throw new Error('o formato de compactação do ZIP não é compatível');
+  if (entry.start + 30 > entry.limit) throw new Error('a imagem está incompleta no ZIP');
+  const header = new DataView(await archive.slice(entry.start, entry.start + 30).arrayBuffer());
+  if (header.getUint32(0, true) !== 0x04034b50 || header.getUint16(8, true) !== entry.method) {
+    throw new Error('a imagem está incompleta no ZIP');
+  }
+  const start = entry.start + 30 + header.getUint16(26, true) + header.getUint16(28, true);
+  if (start + entry.compressedSize > entry.limit) throw new Error('a imagem está incompleta no ZIP');
+  const compressed = archive.slice(start, start + entry.compressedSize);
+  let input = compressed.stream();
+  if (entry.method === 8) {
+    let decompressor;
+    try {
+      decompressor = new DecompressionStream('deflate-raw');
+    } catch {
+      throw new Error('abra o ZIP no seu aparelho e selecione os PNGs, ou use um navegador atualizado');
+    }
+    input = input.pipeThrough(decompressor);
+  }
+  const reader = input.getReader();
+  const chunks = [];
+  let received = 0;
+  let crc = 0xffffffff;
+  try {
+    for (;;) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      if (received > entry.size) throw new Error('a imagem está corrompida no ZIP');
+      crc = updateCrc(crc, value);
+      chunks.push(value);
+    }
+  } catch {
+    await reader.cancel().catch(() => {});
+    throw new Error('a imagem está corrompida no ZIP');
+  } finally {
+    reader.releaseLock();
+  }
+  if (received !== entry.size || ((crc ^ 0xffffffff) >>> 0) !== entry.crc) {
+    throw new Error('a imagem está corrompida no ZIP');
+  }
+  const extension = entry.name.slice(entry.name.lastIndexOf('.') + 1).toLowerCase();
+  return new File(chunks, entry.name, {type: 'image/' + (extension === 'jpg' ? 'jpeg' : extension)});
+}
+
 async function importArts(files, examples = []) {
   let remaining = MAX_TOTAL_PIXELS - state.arts.reduce((sum, art) => sum + art.pixels, 0);
   const warnings = [];
   let added = 0;
   notify('Lendo as imagens no seu aparelho…');
-  for (const [index, file] of Array.from(files).entries()) {
-    if (state.arts.length >= MAX_ARTS) {
-      warnings.push('Cada montagem aceita até ' + MAX_ARTS + ' arquivos.');
-      break;
-    }
+  importFiles: for (const [index, file] of Array.from(files).entries()) {
+    let entries = [null];
     try {
-      const art = await readImage(file, remaining);
-      const card = artMarkup(art, examples[index]);
-      state.arts.push(art);
-      ui.assetList.append(card);
-      remaining -= art.pixels;
-      added += 1;
+      if (/\.zip$/i.test(file.name) || /^application\/(?:x-zip-compressed|zip)$/.test(file.type)) {
+        entries = await zipImages(file);
+      }
     } catch (error) {
       warnings.push(file.name + ' — ' + error.message + '.');
+      continue;
+    }
+    for (const entry of entries) {
+      if (state.arts.length >= MAX_ARTS) {
+        warnings.push('Cada montagem aceita até ' + MAX_ARTS + ' arquivos.');
+        break importFiles;
+      }
+      try {
+        const imageFile = entry ? await readZipImage(file, entry) : file;
+        const art = await readImage(imageFile, remaining);
+        const card = artMarkup(art, examples[index]);
+        state.arts.push(art);
+        ui.assetList.append(card);
+        remaining -= art.pixels;
+        added += 1;
+      } catch (error) {
+        warnings.push((entry?.name ?? file.name) + ' — ' + error.message + '.');
+      }
     }
   }
   if (added) markChanged();
@@ -743,14 +875,16 @@ const strategies = [
     score: (rect, w, h) => [rect.y + h, rect.x, Math.min(rect.w - w, rect.h - h)]
   },
   {
-    order: item => item.autoRotate ? Math.min(item.w, item.h) : item.w,
+    order: item => Math.min(item.w, item.h),
     score: (rect, w, h) => [Math.min(rect.w - w, rect.h - h), rect.y + h, rect.x]
   }
 ];
 
 function bestPlacement(free, item, gap, bottom, strategy) {
-  const orientations = [{w: item.w, h: item.h, angle: 0}];
-  if (item.autoRotate && item.w !== item.h) orientations.push({w: item.h, h: item.w, angle: 90});
+  const w0 = item.w * DPI;
+  const h0 = item.h * DPI;
+  const orientations = [{w: w0, h: h0, angle: 0}];
+  if (w0 !== h0) orientations.push({w: h0, h: w0, angle: 90});
   let best = null;
   for (const rect of free) {
     for (const option of orientations) {
@@ -765,27 +899,30 @@ function bestPlacement(free, item, gap, bottom, strategy) {
 }
 
 function tryPacking(film, items, strategy) {
-  const {gap, margin} = film;
-  let free = [{x: margin, y: margin, w: film.w - 2 * margin + gap, h: film.h - 2 * margin + gap}];
+  /* As medidas são multiplicadas por DPI para manter os encaixes exatos.
+     A folga e a margem sobem para o próximo pixel inteiro da exportação. */
+  const gap = Math.ceil(film.gap * DPI / UNITS_PER_INCH) * UNITS_PER_INCH;
+  const margin = Math.ceil(film.margin * DPI / UNITS_PER_INCH) * UNITS_PER_INCH;
+  let free = [{x: margin, y: margin, w: film.w * DPI - 2 * margin + gap, h: film.h * DPI - 2 * margin + gap}];
   let bottom = margin;
   const pieces = [];
-  const missingCounts = new Map();
   const exhausted = new Set();
   const ordered = items.slice().sort((a, b) => strategy.order(b.spec) - strategy.order(a.spec));
   for (const item of ordered) {
     const best = exhausted.has(item.spec) ? null : bestPlacement(free, item.spec, gap, bottom, strategy);
     if (!best) {
       exhausted.add(item.spec);
-      const name = item.spec.art.name;
-      missingCounts.set(name, (missingCounts.get(name) || 0) + 1);
       continue;
     }
     const {x, y, w, h, angle} = best;
-    pieces.push({x, y, w, h, angle, id: item.id, index: item.index, spec: item.spec});
+    pieces.push({
+      x: x / DPI, y: y / DPI, w: w / DPI, h: h / DPI,
+      angle, id: item.id, index: item.index, spec: item.spec
+    });
     bottom = Math.max(bottom, y + h);
     free = splitFreeRectangles(free, {x, y, w: w + gap, h: h + gap});
   }
-  return {film, mode: 'boxes', pieces, missing: Array.from(missingCounts), bottom, total: items.length};
+  return {film, mode: 'boxes', pieces, bottom, total: items.length};
 }
 
 function packRoll(film, items) {
@@ -803,7 +940,12 @@ function packRoll(film, items) {
 const CONTOUR_CELL = 6;
 const CONTOUR_SEARCH_LIMIT = 16_000_000;
 const ANGLE_SEARCH_LIMIT = 72_000_000;
+const FINE_ANGLE_SEARCH_LIMIT = 108_000_000;
 const RIGHT_ANGLES = [0, 90, 180, 270];
+const SEARCH_ANGLES = [
+  ...Array.from({length: 91}, (_, angle) => angle),
+  ...Array.from({length: 53}, (_, index) => 95 + 5 * index)
+];
 
 function unitsFromPixels(pixels) {
   return pixels * UNITS_PER_INCH / DPI;
@@ -908,7 +1050,6 @@ function maskFromCells(cells, geometry, grid, bounds = null) {
   matrix[5] -= top * CONTOUR_CELL;
   const lines = [];
   const scanOrder = [];
-  const halo = Array.from({length: bottom - top + 2 * grid.pad}, () => []);
   let solid = true;
   for (let y = top; y < bottom; y += 1) {
     const line = [];
@@ -922,7 +1063,6 @@ function maskFromCells(cells, geometry, grid, bounds = null) {
       do { x += 1; } while (x < right && cells[y * cols + x]);
       line.push(start - left, x - left);
       occupied += x - start;
-      for (const {dy, dx} of grid.clearance) halo[y - top + grid.pad + dy].push([start - left - dx, x - left + dx]);
     }
     lines.push(line);
     if (occupied) scanOrder.push({y: y - top, occupied});
@@ -932,8 +1072,22 @@ function maskFromCells(cells, geometry, grid, bounds = null) {
   scanOrder.sort((a, b) => b.occupied - a.occupied || Math.abs(a.y - center) - Math.abs(b.y - center));
   return {
     ...geometry, matrix, w, h, solid, lines, scan: scanOrder.map(row => row.y),
-    halo: halo.map(mergeSpans), limits: contourLimits(grid, w, h)
+    limits: contourLimits(grid, w, h)
   };
+}
+
+function clearanceRows(mask, grid) {
+  if (mask.halo) return mask.halo;
+  const expanded = Array.from({length: mask.lines.length + 2 * grid.pad}, () => []);
+  for (const y of mask.scan) {
+    const spans = mask.lines[y];
+    for (const {dy, dx} of grid.clearance) {
+      const row = expanded[y + grid.pad + dy];
+      for (let i = 0; i < spans.length; i += 2) row.push([spans[i] - dx, spans[i + 1] + dx]);
+    }
+  }
+  mask.halo = expanded.map(mergeSpans);
+  return mask.halo;
 }
 
 async function makeRightAngleMasks(spec, grid) {
@@ -1061,9 +1215,10 @@ function emptyContourBoard(grid) {
    os pixels originais do desenho, sem bordas ou preenchimentos extras. */
 function addContour(board, grid, piece) {
   const {mask, gx, gy} = piece;
-  for (let row = 0; row < mask.halo.length; row += 1) {
+  const clearance = clearanceRows(mask, grid);
+  for (let row = 0; row < clearance.length; row += 1) {
     const lineY = gy + row - grid.pad;
-    const halo = mask.halo[row];
+    const halo = clearance[row];
     if (!halo.length || lineY < 0 || lineY >= grid.rows) continue;
     const ranges = [];
     const current = board.lines[lineY];
@@ -1153,8 +1308,9 @@ function contourPose(piece, grid, mask, gx, gy) {
 }
 
 function usableRotations(spec, angles) {
-  if (!spec.autoRotate) return [spec.masks.get(0)];
-  if (angles === 'all') return spec.tilts;
+  if (angles === 'degrees') return spec.tilts;
+  if (angles === 'fine') return spec.coarse;
+  if (angles === 'all') return spec.standard;
   if (angles === 'diagonal') return spec.diagonals;
   if (angles === 'thirty') return spec.thirty;
   return spec.rightAngles;
@@ -1166,15 +1322,40 @@ function expandCopies(specs) {
   })));
 }
 
-async function packContours(film, grid, items, alignment, keep = [], angles = 'right') {
+function transposeContour(mask, grid) {
+  const rows = mask.lines.length;
+  const cells = new Uint8Array(Math.ceil(mask.w / CONTOUR_CELL) * rows);
+  for (const y of mask.scan) {
+    const line = mask.lines[y];
+    for (let i = 0; i < line.length; i += 2) {
+      for (let x = line[i]; x < line[i + 1]; x += 1) cells[x * rows + y] = 1;
+    }
+  }
+  return maskFromCells(cells, {w: mask.h, h: mask.w, matrix: mask.matrix, angle: mask.angle}, grid);
+}
+
+async function packContours(film, grid, items, alignment, keep = [], angles = 'right', {across = false} = {}) {
   const pieces = keep.slice();
   const pinned = new Set(keep.map(piece => piece.id));
-  const missing = new Map();
-  const board = emptyContourBoard(grid);
-  for (const piece of keep) addContour(board, grid, piece);
+  const scanGrid = across ? {...grid, w: grid.h, h: grid.w, cols: grid.rows, rows: grid.cols} : grid;
+  const board = emptyContourBoard(scanGrid);
+  const transposed = new Map();
+  const scanMask = mask => {
+    if (!across) return mask;
+    if (!transposed.has(mask)) transposed.set(mask, transposeContour(mask, scanGrid));
+    return transposed.get(mask);
+  };
+  for (const piece of keep) {
+    const pinnedPose = across
+      ? {mask: scanMask(piece.mask), gx: piece.gy, gy: piece.gx} : piece;
+    addContour(board, scanGrid, pinnedPose);
+  }
   const cursors = [new Map(), new Map()];
+  const rotationLists = new Map();
   const exhausted = new Set();
-  const budget = {left: angles === 'right' ? CONTOUR_SEARCH_LIMIT : ANGLE_SEARCH_LIMIT};
+  const budget = {left: angles === 'degrees' ? 2 * FINE_ANGLE_SEARCH_LIMIT :
+    angles === 'fine' ? FINE_ANGLE_SEARCH_LIMIT :
+    angles === 'right' ? CONTOUR_SEARCH_LIMIT : ANGLE_SEARCH_LIMIT};
   const clock = {last: performance.now()};
 
   for (const [index, item] of items.entries()) {
@@ -1183,32 +1364,37 @@ async function packContours(film, grid, items, alignment, keep = [], angles = 'r
     const outline = item.spec.outline;
     const fromRight = alignment === 'right' || (alignment === 'alternate' && index % 2 === 1);
     const cache = cursors[Number(fromRight)];
-    const rotations = outline && !exhausted.has(item.spec) ? usableRotations(outline, angles) : [];
-    for (const mask of rotations) {
-      if (!mask.scan.length || mask.limits.x < 0 || mask.limits.y < 0 || budget.left < 0) continue;
+    if (outline && !rotationLists.has(outline)) {
+      const available = usableRotations(outline, angles);
+      rotationLists.set(outline, across ? available.slice().sort((a, b) => a.w - b.w || a.h - b.h || a.angle - b.angle) : available);
+    }
+    const rotations = exhausted.has(item.spec) ? [] : rotationLists.get(outline) || [];
+    for (const original of rotations) {
+      if (budget.left < 0) break;
+      const mask = scanMask(original);
+      if (!mask.scan.length || mask.limits.x < 0 || mask.limits.y < 0) continue;
       if (!cache.has(mask)) cache.set(mask, {x: fromRight ? mask.limits.x : 0, y: 0});
       const ceiling = best ? best.score[0] : Infinity;
       const match = await placeContour(board, mask, cache.get(mask), ceiling, budget, clock, fromRight);
       if (!match) continue;
       const bottom = match.gy * CONTOUR_CELL + mask.h;
       const score = [Math.max(board.bottom, bottom), bottom, fromRight ? -match.gx : match.gx, match.gy, mask.angle];
-      if (!best || betterScore(score, best.score)) best = {...match, score};
+      if (!best || betterScore(score, best.score)) best = {...match, original, score};
     }
     if (best) {
-      const piece = contourPose({...item, spec: outline}, grid, best.mask, best.gx, best.gy);
-      addContour(board, grid, piece);
+      const piece = contourPose({...item, spec: outline}, grid, best.original,
+        across ? best.gy : best.gx, across ? best.gx : best.gy);
+      addContour(board, scanGrid, best);
       pieces.push(piece);
     } else {
       exhausted.add(item.spec);
-      const name = item.spec.art.name;
-      missing.set(name, (missing.get(name) || 0) + 1);
     }
     if (performance.now() - clock.last > 30) {
       await yieldToPage();
       clock.last = performance.now();
     }
   }
-  return {film, grid, mode: 'contour', pieces, missing: Array.from(missing), total: items.length};
+  return {film, grid, mode: 'contour', pieces, total: items.length};
 }
 
 function inkArea(spec) {
@@ -1246,10 +1432,7 @@ function tightSpec(spec) {
   return {...spec, w: unitsFromPixels(width), h: unitsFromPixels(height), crop: bounds, printedArea: inkArea(spec)};
 }
 
-async function prepareOutline(film, specs, mode, progress, angleStep) {
-  const hasFreePixels = specs.some(spec => spec.art.bounds.visiblePixels < spec.crop.w * spec.crop.h);
-  const testTilts = angleStep < 90 && specs.some(spec => spec.autoRotate);
-  if (mode === 'boxes' || (!hasFreePixels && !testTilts)) return null;
+async function prepareOutline(film, specs, progress) {
   const grid = contourGrid(film);
   for (const [index, spec] of specs.entries()) {
     const outline = tightSpec(spec);
@@ -1257,23 +1440,24 @@ async function prepareOutline(film, specs, mode, progress, angleStep) {
     const artH = px(outline.h);
     const normal = contourLimits(grid, artW, artH);
     const turned = contourLimits(grid, artH, artW);
-    const quarterFits = (normal.x >= 0 && normal.y >= 0) || (spec.autoRotate && turned.x >= 0 && turned.y >= 0);
-    const mayTilt = testTilts && spec.autoRotate &&
-      Math.max(artW, artH) <= Math.hypot(grid.w, grid.h) + 3 * CONTOUR_CELL;
+    const quarterFits = (normal.x >= 0 && normal.y >= 0) || (turned.x >= 0 && turned.y >= 0);
+    const mayTilt = Math.max(artW, artH) <= Math.hypot(grid.w, grid.h) + 3 * CONTOUR_CELL;
     if (!quarterFits && !mayTilt) continue;
     progress('Lendo os contornos · ' + (index + 1) + ' / ' + specs.length);
     await yieldToPage();
     const rightAngles = await makeRightAngleMasks(outline, grid);
-    if (!rightAngles[0].scan.length) {
-      throw new Error('“' + spec.art.name + '” perdeu os detalhes visíveis neste tamanho. Aumente a medida ou use uma versão mais nítida.');
-    }
+    if (!rightAngles[0].scan.length) continue;
     outline.masks = new Map(rightAngles.map(mask => [mask.angle, mask]));
     outline.rightAngles = rightAngles.every(mask => mask.solid)
       ? rightAngles.slice(0, artW === artH ? 1 : 2) : rightAngles;
     if (mayTilt) {
-      progress('Calculando giros de ' + angleStep + '° · arte ' + (index + 1) + ' / ' + specs.length);
+      progress('Analisando ângulos · arte ' + (index + 1) + ' / ' + specs.length);
       await yieldToPage();
-      for (let angle = angleStep; angle < 360; angle += angleStep) {
+      for (const [turn, angle] of SEARCH_ANGLES.entries()) {
+        if (turn > 0 && turn % 18 === 0) {
+          progress('Arte ' + (index + 1) + ' / ' + specs.length + ' · ' + Math.round(100 * turn / SEARCH_ANGLES.length) + '% dos ângulos');
+          await yieldToPage();
+        }
         if (angle % 90 === 0) continue;
         const geometry = rotationGeometry(artW, artH, angle);
         if (!angleCanFit(rightAngles[0], geometry, grid)) continue;
@@ -1282,6 +1466,8 @@ async function prepareOutline(film, specs, mode, progress, angleStep) {
       }
     }
     outline.tilts = Array.from(outline.masks.values()).sort((a, b) => a.h - b.h || a.w - b.w || a.angle - b.angle);
+    outline.coarse = outline.tilts.filter(mask => mask.angle % 5 === 0);
+    outline.standard = outline.tilts.filter(mask => mask.angle % 15 === 0);
     outline.diagonals = outline.tilts.filter(mask => mask.angle % 45 === 0);
     outline.thirty = outline.tilts.filter(mask => mask.angle % 30 === 0);
     spec.outline = outline;
@@ -1306,168 +1492,192 @@ function alternateArts(items) {
   return queue;
 }
 
-async function bestRoll(film, grid, items, mode) {
+async function bestRoll(film, grid, items, progress) {
   const rectangles = packRoll(film, items);
-  if (!grid) return rectangles;
+  let best = rectangles;
+  const take = trial => {
+    if (comparePlans(trial, best) < 0) best = trial;
+  };
   const bySize = items.slice().sort((a, b) => {
     const first = a.spec.outline || a.spec;
     const second = b.spec.outline || b.spec;
     return second.w * second.h - first.w * first.h;
   });
-  const byInk = items.slice().sort((a, b) => inkArea(b.spec.outline || b.spec) - inkArea(a.spec.outline || a.spec));
-  const strategies = [
+  const byInk = items.slice().sort((a, b) => inkArea(b.spec) - inkArea(a.spec));
+  const byDensity = items.slice().sort((a, b) => {
+    const density = item => {
+      const spec = item.spec.outline || item.spec;
+      return inkArea(spec) / (spec.w * spec.h);
+    };
+    return density(b) - density(a);
+  });
+  const alternating = alternateArts(bySize);
+  const top = (plan, fraction) => plan.pieces.slice().sort((a, b) => a.gy - b.gy || a.gx - b.gx)
+    .slice(0, Math.floor(plan.pieces.length * fraction));
+  const side = (plan, fraction) => plan.pieces.slice().sort((a, b) => a.gx - b.gx || a.gy - b.gy)
+    .slice(0, Math.floor(plan.pieces.length * fraction));
+
+  if (!items.some(item => item.spec.outline)) return rectangles;
+
+  let aligned = null;
+  for (const {order, edge} of [
     {order: bySize, edge: 'left'},
     {order: byInk, edge: 'right'},
-    {order: alternateArts(bySize), edge: 'alternate'}
-  ];
-  let best = null;
-  for (const {order, edge} of strategies) {
+    {order: alternating, edge: 'alternate'}
+  ]) {
     const trial = await packContours(film, grid, order, edge);
-    if (!best || comparePlans(trial, best) < 0) best = trial;
+    take(trial);
+    if (!aligned || comparePlans(trial, aligned) < 0) aligned = trial;
   }
-  if (best.pieces.length >= 4 && best.pieces.length < items.length) {
-    // Reencaixa parte do arranjo e testa as sobras junto dela antes de abrir outro rolo.
-    const repairs = [
-      {edge: 'alternate', order: byInk.slice().reverse(), retain: (a, b) => a.gy - b.gy || a.gx - b.gx},
-      {edge: 'right', order: bySize, retain: (a, b) => a.gx - b.gx || a.gy - b.gy}
-    ];
-    for (const {edge, order, retain} of repairs) {
-      const keep = best.pieces.slice().sort(retain).slice(0, Math.floor(best.pieces.length * 0.65));
-      const trial = await packContours(film, grid, order, edge, keep);
-      if (comparePlans(trial, best) < 0) best = trial;
-      if (best.pieces.length === items.length) break;
+  if (aligned.pieces.length >= 4 && aligned.pieces.length < items.length) {
+    for (const {order, edge, keep} of [
+      {order: byInk.slice().reverse(), edge: 'alternate', keep: top},
+      {order: bySize, edge: 'right', keep: side}
+    ]) {
+      const trial = await packContours(film, grid, order, edge, keep(aligned, 0.65));
+      take(trial);
+      if (comparePlans(trial, aligned) < 0) aligned = trial;
+      if (aligned.pieces.length === items.length) break;
     }
   }
 
-  const reference = (plan, label, angles = false) => ({
-    label, angles, count: plan.pieces.length, length: usedLength(plan), area: rollInk(plan)
-  });
-  const right = mode === 'auto' && comparePlans(rectangles, best) < 0 ? rectangles : best;
-  if (!items.some(item => item.spec.outline?.masks.size > 4)) {
-    return right === rectangles
-      ? {...rectangles, reference: reference(best, 'Contorno testado')}
-      : {...best, reference: reference(rectangles, 'Retângulos')};
-  }
-
-  // Retém o arranjo de 90° e compara novas montagens no mesmo trecho de filme.
-  let densest = right;
-  const update = trial => {
-    if (trial.pieces.length >= right.pieces.length && compareCoverage(trial, densest) < 0) densest = trial;
+  const straight = best;
+  let dense = straight;
+  const assess = trial => {
+    take(trial);
+    if (trial.pieces.length >= straight.pieces.length && compareCoverage(trial, dense) < 0) dense = trial;
   };
-  const density = item => {
-    const spec = item.spec.outline || item.spec;
-    return inkArea(spec) / (spec.w * spec.h);
-  };
-  const byDensity = items.slice().sort((a, b) => density(b) - density(a));
-  const tiltedTrials = [
+  const coarseTrials = [
     {order: byInk, edge: 'left', angles: 'all'},
     {order: bySize, edge: 'right', angles: 'diagonal'},
-    {order: alternateArts(bySize), edge: 'alternate', angles: 'all'},
+    {order: alternating, edge: 'alternate', angles: 'all'},
     {order: byDensity, edge: 'right', angles: 'all'},
     {order: byInk, edge: 'alternate', angles: 'thirty'}
   ];
-  for (const {order, edge, angles} of tiltedTrials) {
-    update(await packContours(film, grid, order, edge, [], angles));
-  }
-  if (right.grid && right.pieces.length < items.length) {
-    update(await packContours(film, grid, byInk, 'alternate', right.pieces, 'all'));
-  }
-  if (densest.grid && densest.pieces.length >= 4 && densest.pieces.length < items.length) {
-    const refills = [
-      {order: byInk, edge: 'right', keepFirst: (a, b) => a.gy - b.gy || a.gx - b.gx},
-      {order: byDensity, edge: 'alternate', keepFirst: (a, b) => a.gx - b.gx || a.gy - b.gy}
-    ];
-    for (const {order, edge, keepFirst} of refills) {
-      const keep = densest.pieces.slice().sort(keepFirst).slice(0, Math.floor(densest.pieces.length * 0.6));
-      update(await packContours(film, grid, order, edge, keep, 'all'));
-      if (densest.pieces.length === items.length) break;
+  if (straight.pieces.length < items.length) {
+    for (const {order, edge, angles} of coarseTrials) {
+      assess(await packContours(film, grid, order, edge, [], angles));
+    }
+    if (straight.grid) assess(await packContours(film, grid, byInk, 'alternate', straight.pieces, 'all'));
+    if (dense.grid && dense.pieces.length >= 4 && dense.pieces.length < items.length) {
+      assess(await packContours(film, grid, byInk, 'right', top(dense, 0.6), 'all'));
+      assess(await packContours(film, grid, byDensity, 'alternate', side(dense, 0.6), 'all'));
+    }
+    const standard = dense;
+    for (const {order, edge} of [
+      {order: byInk, edge: 'left'},
+      {order: byDensity, edge: 'right'},
+      {order: alternating, edge: 'alternate'}
+    ]) {
+      assess(await packContours(film, grid, order, edge, [], 'fine'));
+    }
+    if (standard.grid && standard.pieces.length < items.length) {
+      assess(await packContours(film, grid, byInk, 'alternate', standard.pieces, 'fine'));
     }
   }
-  return {...densest, reference: reference(right, 'Giros de 90°', true)};
-}
 
-function missingArts(items) {
-  const byName = new Map();
-  for (const {spec} of items) {
-    const name = spec.art.name;
-    byName.set(name, (byName.get(name) || 0) + 1);
+  progress('Testando encaixes de grau em grau…');
+  await yieldToPage();
+  const trials = [{order: byInk, edge: 'left'}];
+  if (best.pieces.length < items.length) {
+    trials.push({order: byDensity, edge: 'right'}, {order: alternating, edge: 'alternate'});
   }
-  return Array.from(byName);
-}
-
-async function planJob(film, specs, mode, fill, progress, angleStep = 15) {
-  let pending = expandCopies(specs);
-  const total = pending.length;
-  const grid = await prepareOutline(film, specs, mode, progress, angleStep);
-  const rolls = [];
-
-  while (pending.length) {
-    progress('Otimizando o rolo ' + (rolls.length + 1) + ' · ' + (total - pending.length) + ' / ' + total + ' cópias posicionadas…');
+  const seed = best;
+  for (const {order, edge} of trials) {
+    take(await packContours(film, grid, order, edge, [], 'degrees'));
+  }
+  if (seed.grid && seed.pieces.length < items.length) {
+    take(await packContours(film, grid, byInk, 'alternate', seed.pieces, 'degrees'));
+  }
+  if (best.grid && best.pieces.length >= 4 && best.pieces.length < items.length) {
+    progress('Procurando vãos para as cópias restantes…');
     await yieldToPage();
-    const roll = await bestRoll(film, grid, pending, mode);
-    if (!roll.pieces.length) break;
-    rolls.push(roll);
-    if (fill) return {rolls, total: roll.pieces.length, positioned: roll.pieces.length, missing: []};
-    const placed = new Set(roll.pieces.map(piece => piece.id));
-    pending = pending.filter(item => !placed.has(item.id));
+    take(await packContours(film, grid, byInk, 'right', top(best, 0.6), 'degrees'));
+    if (best.pieces.length < items.length) {
+      take(await packContours(film, grid, byDensity, 'alternate', side(best, 0.65), 'degrees'));
+    }
   }
-
-  return {rolls, total, positioned: total - pending.length, missing: missingArts(pending)};
-}
-
-function updateRollPicker() {
-  const rolls = state.job?.rolls || [];
-  ui.rollPicker.replaceChildren();
-  ui.rollField.hidden = rolls.length < 2;
-  for (let index = 0; index < rolls.length; index += 1) {
-    const count = rolls[index].pieces.length;
-    ui.rollPicker.add(new Option('Rolo ' + (index + 1) + ' de ' + rolls.length + ' · ' + count + ' cópias', index));
+  if (best.pieces.length < items.length && bySize[0].spec !== bySize.at(-1).spec) {
+    progress('Comparando outras ordens das artes…');
+    await yieldToPage();
+    const smallerFirst = bySize.slice().reverse();
+    if (best.grid && best.pieces.length >= 4) {
+      const sorted = best.pieces.slice().sort((a, b) => a.gy - b.gy);
+      const kept = sorted.slice(0, Math.floor(sorted.length * 0.65));
+      take(await packContours(film, grid, smallerFirst, 'left', kept, 'fine'));
+    }
+    if (best.pieces.length < items.length) {
+      take(await packContours(film, grid, smallerFirst, 'left', [], 'right', {across: true}));
+    }
   }
-  if (rolls.length) ui.rollPicker.value = String(state.rollIndex);
+  return best;
 }
 
-function selectRoll(index) {
-  state.rollIndex = index;
-  state.plan = state.job?.rolls[index] || null;
-  state.selection = null;
-  state.drag = null;
-  state.manualBoard = null;
-  ui.stage.scrollTop = 0;
-  ui.stage.scrollLeft = 0;
-  renderPreview();
-  updateStats();
-  updateButtons();
+function summarizeFit(specs, pieces) {
+  const counts = new Map();
+  for (const {spec} of pieces) counts.set(spec.art.id, (counts.get(spec.art.id) || 0) + 1);
+  return specs.map(({art, count}) => {
+    const fitted = counts.get(art.id) || 0;
+    return {name: art.name, requested: count, fitted, remaining: count - fitted};
+  });
 }
 
-async function assemble(fill = false) {
-  if (state.busy || !state.arts.length || (fill && state.arts.length !== 1)) return;
+async function planSingleRoll(film, specs, progress) {
+  const items = expandCopies(specs);
+  const grid = await prepareOutline(film, specs, progress);
+  progress('Buscando o melhor aproveitamento do rolo…');
+  await yieldToPage();
+  const plan = await bestRoll(film, grid, items, progress);
+  return {...plan, fit: summarizeFit(specs, plan.pieces)};
+}
+
+function renderFitReport() {
+  const plan = state.plan;
+  ui.orderSummary.hidden = !plan;
+  ui.fitRows.replaceChildren();
+  if (!plan) return;
+
+  const fitted = plan.pieces.length;
+  const remaining = plan.total - fitted;
+  ui.orderStatus.textContent = fitted + ' de ' + plan.total + ' cópias no rolo' +
+    (remaining ? ' · ' + remaining + ' de fora' : '');
+  for (const {name, requested, fitted: count, remaining: outside} of plan.fit) {
+    const row = ui.fitRows.insertRow();
+    const header = document.createElement('th');
+    header.scope = 'row';
+    header.textContent = name;
+    row.append(header);
+    row.insertCell().textContent = requested;
+    row.insertCell().textContent = count;
+    const cell = row.insertCell();
+    cell.textContent = outside;
+    cell.classList.toggle('shortfall', outside > 0);
+  }
+}
+
+async function assemble() {
+  if (state.busy || !state.arts.length) return;
   setBusy(true);
   try {
     const film = readFilm();
-    const specs = readArts(fill);
+    const specs = readArts();
     notify('Preparando o encaixe…');
     await yieldToPage();
-    const job = await planJob(film, specs, ui.nestMode.value, fill, notify, Number(ui.angleStep.value));
-    state.job = job;
-    selectRoll(0);
-    updateRollPicker();
-
-    if (job.missing.length) {
-      const names = job.missing.slice(0, 3).map(([name, count]) => count + ' × ' + name);
-      const extra = job.missing.length > 3 ? ' e outros arquivos' : '';
-      const subject = fill ? 'A arte não cabe em um rolo vazio. ' : 'Sem encaixe em um rolo vazio: ' + names.join(', ') + extra + '. ';
-      notify(subject + 'Ajuste as medidas do filme ou da arte e monte novamente.', 'warn');
-    } else if (fill && job.positioned === MAX_COPIES) {
-      specs[0].art.fields.qty.value = String(job.positioned);
-      notify('Foram colocadas ' + MAX_COPIES + ' cópias, o limite por montagem.', 'ok');
-    } else if (fill) {
-      specs[0].art.fields.qty.value = String(job.positioned);
-      notify('Rolo preenchido com ' + job.positioned + ' cópias.', 'ok');
-    } else if (job.rolls.length > 1) {
-      notify('Pedido distribuído em ' + job.rolls.length + ' rolos. Selecione o rolo para baixar o PNG correspondente.', 'ok');
+    const plan = await planSingleRoll(film, specs, notify);
+    state.plan = plan;
+    state.selection = null;
+    state.drag = null;
+    state.manualBoard = null;
+    ui.canvaHelp.hidden = true;
+    ui.stage.scrollTop = 0;
+    ui.stage.scrollLeft = 0;
+    renderPreview();
+    renderFitReport();
+    updateStats();
+    if (plan.pieces.length < plan.total) {
+      notify('Confira o que coube por arte. Você pode editar as quantidades e remontar quando quiser.', 'warn');
     } else {
-      const message = state.plan.mode === 'contour' ? 'Rolo montado por contorno.' : 'Rolo montado por retângulos.';
-      notify(message + ' Selecione uma estampa para ajustar a posição ou o giro.', 'ok');
+      notify('Todas as cópias couberam no rolo.', 'ok');
     }
   } catch (error) {
     notify(error.message, 'warn');
@@ -1482,60 +1692,22 @@ function usedLength(plan) {
     const lastPixel = Math.max(...plan.pieces.map(piece => piece.gy * CONTOUR_CELL + piece.mask.h));
     return Math.min(plan.film.h, unitsFromPixels(lastPixel + 2 * plan.grid.origin));
   }
-  return Math.max(...plan.pieces.map(piece => piece.y + piece.h)) + plan.film.margin;
+  const bottom = Math.max(...plan.pieces.map(piece => px(piece.y + piece.h)));
+  const margin = Math.ceil(plan.film.margin * DPI / UNITS_PER_INCH);
+  return Math.min(plan.film.h, unitsFromPixels(bottom + margin));
 }
 
 function exportLength(plan) {
   return ui.lengthMode.value === 'full' ? plan.film.h : usedLength(plan);
 }
 
-function updateComparison(plan, length) {
-  const reference = plan?.reference;
-  ui.comparison.hidden = !reference || !plan.pieces.length;
-  if (ui.comparison.hidden) return;
-  const count = plan.pieces.length;
-  if (reference.angles) {
-    const full = ui.lengthMode.value === 'full';
-    const referenceLength = full ? plan.film.h : reference.length;
-    const areaText = (area, filmLength) => filmLength
-      ? decimalFormat.format(Math.round(1000 * area / (plan.film.w * filmLength)) / 10) + '% de área impressa'
-      : '0% de área impressa';
-    ui.comparison.textContent = reference.label + ': ' + reference.count + ' cópias, ' +
-      areaText(reference.area, referenceLength) + ' · Atual: ' + count + ' cópias, ' +
-      areaText(rollInk(plan), full ? plan.film.h : length) + '.';
-    return;
-  }
-  if (count !== reference.count) {
-    ui.comparison.textContent = reference.label + ': ' + reference.count + ' cópias · Atual: ' + count + ' cópias.';
-    return;
-  }
-  const compared = reference.label + ': ' + formatCm(reference.length) + ' cm · Atual: ' + formatCm(length) + ' cm';
-  const difference = reference.length - length;
-  if (Math.abs(difference) < 1) {
-    ui.comparison.textContent = compared + ' · Mesma metragem';
-    return;
-  }
-  const percent = decimalFormat.format(Math.round(1000 * Math.abs(difference) / reference.length) / 10);
-  const direction = difference > 0 ? ' a menos' : ' a mais';
-  ui.comparison.textContent = compared + ' · ' + formatCm(Math.abs(difference)) + ' cm' + direction + ' (' + percent + '%).';
-}
-
 function updateStats() {
   const plan = state.plan;
-  const job = state.job;
-  ui.orderSummary.hidden = !job;
-  if (job) {
-    const totalFilm = job.rolls.reduce((sum, roll) => sum + exportLength(roll), 0);
-    const rollsLabel = job.rolls.length === 1 ? ' rolo' : ' rolos';
-    ui.orderStatus.textContent = job.positioned + ' / ' + job.total + ' cópias · ' + job.rolls.length +
-      rollsLabel + ' · ' + decimalFormat.format(totalFilm / 10000) + ' m no total dos PNGs';
-  }
   const length = usedLength(plan);
-  updateComparison(plan, length);
   ui.lengthShare.hidden = !length;
   if (!plan || !length) {
     ui.used.textContent = '—';
-    ui.copies.textContent = job ? '0' : '—';
+    ui.copies.textContent = plan ? '0' : '—';
     ui.yield.textContent = '—';
     ui.estimate.textContent = '—';
     ui.fileCaption.hidden = true;
@@ -1548,10 +1720,10 @@ function updateStats() {
   const area = rollInk(plan);
   ui.yield.textContent = decimalFormat.format(Math.min(100, Math.round(1000 * area / (plan.film.w * exported)) / 10)) + '%';
   const price = numberValue(ui.price.value);
-  ui.estimate.textContent = Number.isFinite(price) && !job?.missing.length
+  ui.estimate.textContent = Number.isFinite(price)
     ? currencyFormat.format(ui.billing.value === 'fixed' ? price : price * exported / 10000)
     : '—';
-  ui.fileCaption.hidden = Boolean(job?.missing.length);
+  ui.fileCaption.hidden = false;
   ui.fileCaption.textContent = 'PNG transparente · ' + formatCm(plan.film.w) + ' × ' + formatCm(exported) +
     ' cm · ' + decimalFormat.format(px(plan.film.w)) + ' × ' + decimalFormat.format(px(exported)) + ' px · 300 DPI';
 }
@@ -1625,8 +1797,8 @@ function renderPreview() {
   cutLine = null;
   pieceNodes.clear();
   if (ui.assembly.hidden) {
-    ui.emptyTitle.textContent = state.job ? 'Nenhuma arte coube' : 'Seu rolo aparece aqui';
-    ui.emptyText.textContent = state.job ? 'Confira o tamanho das artes e do filme.' : 'Adicione as artes e clique em Montar rolo.';
+    ui.emptyTitle.textContent = state.plan ? 'Nenhuma arte coube' : 'Seu rolo aparece aqui';
+    ui.emptyText.textContent = state.plan ? 'Confira o tamanho das artes e do filme.' : 'Adicione as artes e clique em Montar rolo.';
     updateSelection();
     return;
   }
@@ -1712,18 +1884,21 @@ function manualPose(piece, candidate) {
     return contourPose(candidate, grid, mask, gx, gy);
   }
 
-  const {w, h, margin, gap} = plan.film;
-  if (candidate.x < margin || candidate.y < margin ||
-      candidate.x + candidate.w > w - margin || candidate.y + candidate.h > h - margin) return null;
-  if (plan.pieces.some(other => other.id !== piece.id && overlaps(candidate, other, gap))) return null;
-  return candidate;
+  const snapped = {...candidate, x: unitsFromPixels(px(candidate.x)), y: unitsFromPixels(px(candidate.y))};
+  const box = rasterPiece(snapped);
+  const margin = Math.ceil(plan.film.margin * DPI / UNITS_PER_INCH);
+  const gap = Math.ceil(plan.film.gap * DPI / UNITS_PER_INCH);
+  if (box.x < margin || box.y < margin ||
+      box.x + box.w > px(plan.film.w) - margin || box.y + box.h > px(plan.film.h) - margin) return null;
+  if (plan.pieces.some(other => other.id !== piece.id && overlaps(box, rasterPiece(other), gap))) return null;
+  return snapped;
 }
 
 function clampToFilm(candidate) {
   const plan = state.plan;
-  const xmin = plan.grid ? unitsFromPixels(plan.grid.origin) : plan.film.margin;
-  let xmax = plan.film.w - plan.film.margin - candidate.w;
-  let ymax = plan.film.h - plan.film.margin - candidate.h;
+  const xmin = unitsFromPixels(plan.grid?.origin ?? Math.ceil(plan.film.margin * DPI / UNITS_PER_INCH));
+  let xmax = unitsFromPixels(px(plan.film.w) - px(candidate.w)) - xmin;
+  let ymax = unitsFromPixels(px(plan.film.h) - px(candidate.h)) - xmin;
   if (plan.grid) {
     const mask = candidate.spec.masks.get(candidate.angle);
     if (!mask) return candidate;
@@ -1763,13 +1938,28 @@ function commitCoordinates() {
   updateSelection();
 }
 
-function rotateSelected(step) {
+async function rotateSelected(step) {
   const piece = state.selection;
   if (!piece || state.busy) return;
   const candidate = {...piece, angle: (piece.angle + step) % 360};
   if (!state.plan.grid) {
     candidate.w = piece.h;
     candidate.h = piece.w;
+  } else if (!piece.spec.masks.has(candidate.angle)) {
+    setBusy(true);
+    notify('Conferindo o giro de ' + candidate.angle + '°…');
+    try {
+      const geometry = rotationGeometry(px(piece.spec.w), px(piece.spec.h), candidate.angle);
+      if (angleCanFit(piece.spec.masks.get(0), geometry, state.plan.grid)) {
+        const mask = await makeTiltMask(piece.spec, geometry, state.plan.grid);
+        if (mask) piece.spec.masks.set(candidate.angle, mask);
+      }
+    } catch (error) {
+      notify(error.message, 'warn');
+      return;
+    } finally {
+      setBusy(false);
+    }
   }
   clampToFilm(candidate);
   if (applyManual(piece, candidate, false)) {
@@ -1876,14 +2066,18 @@ const crcTable = Uint32Array.from({length: 256}, (_, index) => {
   return value;
 });
 
+function updateCrc(crc, data) {
+  for (let i = 0; i < data.length; i += 1) crc = (crc >>> 8) ^ crcTable[(crc ^ data[i]) & 255];
+  return crc;
+}
+
 function pngChunk(type, data) {
   const bytes = new Uint8Array(data.length + 12);
   const view = new DataView(bytes.buffer);
   view.setUint32(0, data.length);
   bytes.set(new TextEncoder().encode(type), 4);
   bytes.set(data, 8);
-  let crc = 0xFFFFFFFF;
-  for (let i = 4; i < bytes.length - 4; i += 1) crc = (crc >>> 8) ^ crcTable[(crc ^ bytes[i]) & 255];
+  const crc = updateCrc(0xFFFFFFFF, bytes.subarray(4, -4));
   view.setUint32(bytes.length - 4, (crc ^ 0xFFFFFFFF) >>> 0);
   return bytes;
 }
@@ -2023,30 +2217,200 @@ async function renderPng(plan, length, progress) {
   return new Blob(parts, {type: 'image/png'});
 }
 
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 async function downloadRoll() {
   const plan = state.plan;
-  if (state.busy || !plan?.pieces.length || state.job?.missing.length) return;
+  if (state.busy || !plan?.pieces.length) return;
   const length = exportLength(plan);
   setBusy(true);
   ui.download.textContent = 'Gerando PNG…';
   notify('Preparando o PNG em 300 DPI…');
   try {
     const blob = await renderPng(plan, length, percent => notify('Gerando PNG em 300 DPI · ' + percent + '%'));
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    const rolls = state.job.rolls.length;
-    const suffix = rolls > 1 ? 'rolo-' + (state.rollIndex + 1) + '-de-' + rolls + '-' : '';
-    link.download = 'Ste-Artts-DTF-' + suffix + formatCm(plan.film.w) + 'x' + formatCm(length) + 'cm-300dpi.png';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    notify('PNG gerado. Confira as dimensões ao abrir no programa de impressão.', 'ok');
+    saveBlob(blob, 'Ste-Artts-DTF-' + formatCm(plan.film.w) + 'x' + formatCm(length) + 'cm-300dpi.png');
+    notify('PNG baixado com ' + plan.pieces.length + ' cópias posicionadas.', 'ok');
   } catch (error) {
     notify('Falha ao exportar. ' + error.message, 'warn');
   } finally {
     ui.download.textContent = 'Baixar PNG';
+    setBusy(false);
+  }
+}
+
+/* PDF com uma imagem e uma máscara alfa por arte, reaproveitadas a cada cópia. */
+async function pdfImageChannels(spec, width, height) {
+  const colorStream = new CompressionStream('deflate');
+  const alphaStream = new CompressionStream('deflate');
+  const colorWriter = colorStream.writable.getWriter();
+  const alphaWriter = alphaStream.writable.getWriter();
+  const compressed = Promise.all([
+    new Response(colorStream.readable).blob(),
+    new Response(alphaStream.readable).blob()
+  ]).then(files => ({files}), error => ({error}));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.min(width, 1536);
+  canvas.height = Math.min(height, 96);
+  try {
+    const context = canvas2D(canvas, {willReadFrequently: true});
+    context.imageSmoothingQuality = 'high';
+    const unrotated = {spec, x: 0, y: 0, w: width, h: height, angle: 0};
+    for (let top = 0; top < height; top += canvas.height) {
+      const rows = Math.min(canvas.height, height - top);
+      const rgb = new Uint8Array(width * rows * 3);
+      const alpha = new Uint8Array(width * rows);
+      for (let left = 0; left < width; left += canvas.width) {
+        const columns = Math.min(canvas.width, width - left);
+        const rgba = paintTile(context, [unrotated], left, top, columns, rows);
+        for (let y = 0; y < rows; y += 1) {
+          let source = y * columns * 4;
+          let opacity = y * width + left;
+          let color = opacity * 3;
+          for (let x = 0; x < columns; x += 1) {
+            rgb[color++] = rgba[source++];
+            rgb[color++] = rgba[source++];
+            rgb[color++] = rgba[source++];
+            alpha[opacity++] = rgba[source++];
+          }
+        }
+      }
+      await Promise.all([colorWriter.write(rgb), alphaWriter.write(alpha)]);
+    }
+
+    await Promise.all([colorWriter.close(), alphaWriter.close()]);
+    const result = await compressed;
+    if (result.error) throw result.error;
+    return result.files;
+  } catch (error) {
+    await Promise.allSettled([colorWriter.abort(error), alphaWriter.abort(error)]);
+    await compressed;
+    throw error;
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+}
+
+const pdfEncoder = new TextEncoder();
+const pdfPointPerPixel = 72 / DPI;
+
+function pdfNumber(value) {
+  return String(Math.round(value * 1000000) / 1000000);
+}
+
+function pdfStream(dictionary, blob) {
+  return new Blob([
+    '<< ' + dictionary + ' /Length ' + blob.size + ' >>\nstream\n',
+    blob,
+    '\nendstream'
+  ]);
+}
+
+function pdfDocument(objects) {
+  const parts = [pdfEncoder.encode('%PDF-1.4\n%'), Uint8Array.of(226, 227, 207, 211, 10)];
+  let length = parts.reduce((sum, item) => sum + item.length, 0);
+  const offsets = ['0000000000 65535 f \n'];
+  for (const [i, object] of objects.entries()) {
+    const entry = new Blob([i + 1 + ' 0 obj\n', object, '\nendobj\n']);
+    offsets.push(String(length).padStart(10, '0') + ' 00000 n \n');
+    parts.push(entry);
+    length += entry.size;
+  }
+  parts.push(
+    'xref\n0 ' + offsets.length + '\n' + offsets.join('') +
+    'trailer\n<< /Size ' + offsets.length + ' /Root 1 0 R >>\nstartxref\n' + length + '\n%%EOF\n'
+  );
+  return new Blob(parts, {type: 'application/pdf'});
+}
+
+function pdfPlacement(piece, geometry, pageHeight, imageName) {
+  const [a, b, c, d, x, y] = geometry.matrix;
+  const {artW, artH} = geometry;
+  const matrix = [
+    a * artW * pdfPointPerPixel,
+    -b * artW * pdfPointPerPixel,
+    -c * artH * pdfPointPerPixel,
+    d * artH * pdfPointPerPixel,
+    (piece.x + x + c * artH) * pdfPointPerPixel,
+    pageHeight - (piece.y + y + d * artH) * pdfPointPerPixel
+  ].map(pdfNumber).join(' ');
+  return 'q\n' + matrix + ' cm\n/' + imageName + ' Do\nQ\n';
+}
+
+async function renderCanvaPdf(plan, length, progress) {
+  if (typeof CompressionStream !== 'function') {
+    throw new Error('A exportação precisa de um navegador atualizado, como Chrome, Edge ou Firefox.');
+  }
+  const pageWidth = plan.film.w * 72 / UNITS_PER_INCH;
+  const pageHeight = length * 72 / UNITS_PER_INCH;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '',
+    ''
+  ];
+  const images = new Map();
+  const placements = [];
+  const pieces = plan.pieces.map(rasterPiece);
+
+  for (const piece of pieces) {
+    const geometry = piece.mask || boxGeometry(piece);
+    const {artW, artH} = geometry;
+    const {art, crop} = piece.spec;
+    const key = [art.id, crop.x, crop.y, crop.w, crop.h, artW, artH].join(':');
+    if (!images.has(key)) {
+      progress('Preparando PDF para Canva · ' + (images.size + 1) + 'ª arte');
+      const [color, alpha] = await pdfImageChannels(piece.spec, artW, artH);
+      const colorId = objects.length + 1;
+      const alphaId = colorId + 1;
+      const imageDict = '/Type /XObject /Subtype /Image /Width ' + artW + ' /Height ' + artH +
+        ' /BitsPerComponent 8 /Filter /FlateDecode ';
+      objects.push(
+        pdfStream(imageDict + '/ColorSpace /DeviceRGB /SMask ' + alphaId + ' 0 R', color),
+        pdfStream(imageDict + '/ColorSpace /DeviceGray', alpha)
+      );
+      images.set(key, {id: colorId, name: 'Im' + (images.size + 1)});
+    }
+    placements.push(pdfPlacement(piece, geometry, pageHeight, images.get(key).name));
+  }
+
+  const resources = Array.from(images.values(), image => '/' + image.name + ' ' + image.id + ' 0 R').join(' ');
+  objects[2] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' +
+    pdfNumber(pageWidth) + ' ' + pdfNumber(pageHeight) +
+    '] /Group << /S /Transparency /CS /DeviceRGB >> /Resources << /XObject << ' +
+    resources + ' >> >> /Contents 4 0 R >>';
+  objects[3] = pdfStream('', new Blob(placements));
+  const pdf = pdfDocument(objects);
+  if (pdf.size > 300_000_000) throw new Error('O PDF ultrapassou o limite de 300 MB do Canva.');
+  return pdf;
+}
+
+async function downloadCanva() {
+  const plan = state.plan;
+  if (state.busy || !plan?.pieces.length) return;
+  const length = exportLength(plan);
+  setBusy(true);
+  ui.downloadCanva.textContent = 'Gerando PDF…';
+  notify('Preparando o PDF para o Canva…');
+  try {
+    const pdf = await renderCanvaPdf(plan, length, notify);
+    saveBlob(pdf, 'Ste-Artts-DTF-' + formatCm(plan.film.w) + 'x' + formatCm(length) + 'cm-Canva.pdf');
+    ui.canvaHelp.hidden = false;
+    notify('PDF baixado com ' + plan.pieces.length + ' cópias posicionadas.', 'ok');
+  } catch (error) {
+    notify('Falha ao exportar. ' + error.message, 'warn');
+  } finally {
+    ui.downloadCanva.textContent = 'PDF para Canva';
     setBusy(false);
   }
 }
@@ -2151,6 +2515,7 @@ for (const button of presetButtons) {
 }
 
 ui.pick.addEventListener('click', () => ui.files.click());
+ui.pickCanva.addEventListener('click', () => ui.files.click());
 ui.files.addEventListener('change', () => {
   const files = Array.from(ui.files.files);
   ui.files.value = '';
@@ -2168,20 +2533,14 @@ ui.pick.addEventListener('drop', event => {
 });
 ui.demo.addEventListener('click', loadSamples);
 ui.pack.addEventListener('click', () => assemble());
-ui.fill.addEventListener('click', () => assemble(true));
 ui.download.addEventListener('click', downloadRoll);
+ui.downloadCanva.addEventListener('click', downloadCanva);
 ui.rotatePiece.addEventListener('click', () => rotateSelected(90));
-ui.rotateFine.addEventListener('click', () => rotateSelected(15));
+ui.rotateFine.addEventListener('click', () => rotateSelected(1));
 ui.pieceX.addEventListener('change', commitCoordinates);
 ui.pieceY.addEventListener('change', commitCoordinates);
 ui.background.addEventListener('change', () => ui.roll.classList.toggle('dark', ui.background.value === 'dark'));
 ui.zoom.addEventListener('change', renderPreview);
-ui.rollPicker.addEventListener('change', () => {
-  selectRoll(Number(ui.rollPicker.value));
-  if (!state.job?.missing.length) notify('Rolo ' + (state.rollIndex + 1) + ' selecionado para exportação.', 'ok');
-});
-ui.nestMode.addEventListener('change', markChanged);
-ui.angleStep.addEventListener('change', markChanged);
 ui.lengthMode.addEventListener('change', () => {
   updateCutLine();
   updateStats();
